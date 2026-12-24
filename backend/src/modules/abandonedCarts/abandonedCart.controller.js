@@ -2,10 +2,11 @@ import { randomBytes } from "node:crypto";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
+import { getUnitPrice, roundMoney } from "../../utils/money.js";
 import { isEmail } from "../../utils/validate.js";
 import { AbandonedCart } from "./abandonedCart.model.js";
 import { ReminderOptOut } from "./reminderOptOut.model.js";
-import { buildCartItems, getUnitPrice, normalizePhone, restoreCart } from "./abandonedCart.service.js";
+import { buildCartItems, normalizePhone, restoreCart } from "./abandonedCart.service.js";
 
 const MAX_LINES = 100;
 const CHECKOUT_ID_PATTERN = /^[\w-]{16,64}$/;
@@ -28,6 +29,12 @@ export const saveAbandonedCart = asyncHandler(async (req, res) => {
     const lines = (await buildCartItems(items)).map((item) => ({ ...item, unitPrice: getUnitPrice(item) }));
     if (!lines.length) throw new ApiError(400, "None of these items are available");
 
+    // A corrected email address gets its own chances to be reached
+    await AbandonedCart.updateOne(
+        { checkoutId, recovered: false, email: { $ne: email } },
+        { $set: { reminderAttempts: 0, nextReminderAt: null } }
+    );
+
     const save = () => AbandonedCart.updateOne(
         { checkoutId, recovered: false },
         {
@@ -35,7 +42,7 @@ export const saveAbandonedCart = asyncHandler(async (req, res) => {
                 email,
                 phone,
                 items: lines,
-                subtotal: lines.reduce((total, line) => total + line.unitPrice * line.quantity, 0)
+                subtotal: roundMoney(lines.reduce((total, line) => total + line.unitPrice * line.quantity, 0))
             },
             $setOnInsert: { recoveryToken: randomBytes(32).toString("hex") }
         },

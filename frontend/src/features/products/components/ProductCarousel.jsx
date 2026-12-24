@@ -9,7 +9,7 @@ export default function ProductCarousel({
   const [itemsPerView, setItemsPerView] = useState(() =>
     typeof window !== "undefined" && window.innerWidth < 768 ? 2 : 4,
   );
-  const [withTransition, setWithTransition] = useState(true);
+  const [withTransition, setWithTransition] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isTouching, setIsTouching] = useState(false);
 
@@ -44,10 +44,13 @@ export default function ProductCarousel({
   );
 
   // Reset index if product list or overflow status changes
-  useEffect(() => {
+  const startIndex = isOverflowing ? products.length : 0;
+  const [lastStartIndex, setLastStartIndex] = useState(startIndex);
+  if (startIndex !== lastStartIndex) {
+    setLastStartIndex(startIndex);
     setWithTransition(false);
-    setCurrentIndex(isOverflowing ? products.length : 0);
-  }, [products.length, isOverflowing]);
+    setCurrentIndex(startIndex);
+  }
 
   const handleNext = useCallback(() => {
     if (isJumpingRef.current || !isOverflowing) return;

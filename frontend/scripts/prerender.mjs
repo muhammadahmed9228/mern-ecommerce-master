@@ -11,7 +11,7 @@ const distDirectory = path.join(projectRoot, "dist");
 // this must happen before it is imported.
 Object.assign(process.env, loadEnv("production", projectRoot, ["VITE_", "PRERENDER_"]));
 const { storeConfig } = await import("../src/config/storeConfig.js");
-const { pageSeo, getProductSeo, getCollectionSeo, getCategorySeo } = await import("../src/config/seo.js");
+const { pageSeo, getProductSeo, getProductJsonLd, toJsonLdText, getCollectionSeo, getCategorySeo } = await import("../src/config/seo.js");
 
 const siteUrl = storeConfig.siteUrl;
 const apiBaseUrl = (process.env.PRERENDER_API_BASE_URL || process.env.VITE_API_BASE_URL || "http://localhost:4000/api/v1").replace(/\/$/, "");
@@ -47,7 +47,7 @@ const absoluteUrl = (value, siteUrl) => {
     : `${siteUrl}${url.startsWith("/") ? url : `/${url}`}`;
 };
 
-const buildHead = ({ title, description, canonicalPath, image, type = "website", noindex = false, siteUrl }) => {
+const buildHead = ({ title, description, canonicalPath, image, type = "website", noindex = false, siteUrl, jsonLd }) => {
   const safeTitle = truncate(title, 60);
   const safeDescription = truncate(description, 160);
   const canonicalUrl = `${siteUrl}${canonicalPath}`;
@@ -69,6 +69,7 @@ const buildHead = ({ title, description, canonicalPath, image, type = "website",
     `<meta name="twitter:title" content="${escapeHtml(safeTitle)}">`,
     `<meta name="twitter:description" content="${escapeHtml(safeDescription)}">`,
     `<meta name="twitter:image" content="${escapeHtml(imageUrl)}">`,
+    ...(jsonLd ? [`<script type="application/ld+json">${toJsonLdText(jsonLd)}</script>`] : []),
   ].map((tag) => tag.replace(/^<\w+/, "$& data-prerendered")).join("\n    ");
 };
 
@@ -117,8 +118,8 @@ const renderSnapshot = (template, seo, body = "") => {
   return withTitle.replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
 };
 
-const buildSitemapXml = ({ products = [], collections = [], categories = [] } = {}) => {
-  const indexableStaticRoutes = staticRoutes.filter((route) => !route.noindex);
+const buildSitemapXml = ({ products = [], collections = [], categories = [], hasBundles = false } = {}) => {
+  const indexableStaticRoutes = [...staticRoutes, ...(hasBundles ? [bundlesRoute] : [])].filter((route) => !route.noindex);
   const paths = [
     ...indexableStaticRoutes.map((route) => ({ path: route.route })),
     ...collections
@@ -192,6 +193,11 @@ const staticRoutes = [
   { route: "/disclaimer", ...pageSeo.disclaimer },
 ];
 
+// Only exists while the store has the feature on
+const bundlesRoute = { route: "/bundles", ...pageSeo.bundles };
+
+const writeStaticRoute = (route) => writeRouteSnapshot(template, route.route, { ...route, canonicalPath: route.route, siteUrl });
+
 await writeSeoFiles();
 
 // Served for every address without its own file (public/_redirects), so it must
@@ -202,20 +208,26 @@ await fs.writeFile(
   "utf8",
 );
 
-for (const route of staticRoutes) {
-  await writeRouteSnapshot(template, route.route, {
-    ...route,
-    canonicalPath: route.route,
-    siteUrl,
-  });
-}
+for (const route of staticRoutes) await writeStaticRoute(route);
+
+// Prices would show the wrong currency, on the site and in search results
+const checkCurrency = (apiCurrency) => {
+  const { currency } = storeConfig.market;
+  if (!apiCurrency || apiCurrency === currency) return;
+  console.error(`\nBuild stopped: the API charges in ${apiCurrency}, but the storefront shows ${currency}. Set STORE_CURRENCY in the backend and VITE_STORE_CURRENCY here to the same code.`);
+  process.exit(1);
+};
 
 try {
-  const [products, collections, categories] = await Promise.all([
+  const [products, collections, categories, settings] = await Promise.all([
     fetchAll(apiBaseUrl, "products", "products"),
     fetchAll(apiBaseUrl, "collections", "collections"),
     fetchJson(`${apiBaseUrl}/categories`).then((response) => response.data.categories),
+    fetchJson(`${apiBaseUrl}/settings`).then((response) => response.data),
   ]);
+  checkCurrency(settings.currency);
+  const hasBundles = settings.features?.bundleBuilder === true;
+  if (hasBundles) await writeStaticRoute(bundlesRoute);
 
   for (const product of products) {
     await writeRouteSnapshot(template, `/products/${product._id}`, {
@@ -224,6 +236,7 @@ try {
       image: product.thumbnail?.url,
       type: "product",
       siteUrl,
+      jsonLd: getProductJsonLd(product),
     }, `<main><h1>${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description || `Discover ${product.name} from ${storeConfig.name}.`)}</p></main>`);
   }
 
@@ -245,7 +258,7 @@ try {
     }, `<main><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(category.description || `Shop ${category.name} at ${storeConfig.name}.`)}</p></main>`);
   }
 
-  await writeSeoFiles({ products, collections, categories });
+  await writeSeoFiles({ products, collections, categories, hasBundles });
 
   console.log(`SEO prerendered ${products.length} products, ${collections.length} collections and ${categories.length} categories.`);
 } catch (error) {

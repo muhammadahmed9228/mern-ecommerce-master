@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { getUnitPrice } from "../../utils/money.js";
 
 // Schema for ImageKit references
 const imageSchema = new Schema({
@@ -87,6 +88,8 @@ const productSchema = new Schema(
             min: [0, "Discount cannot be less than 0%"],
             max: [100, "Discount cannot exceed 100%"],
         },
+        // The price after the discount, for sorting. Always worked out here.
+        finalPrice: { type: Number },
         collectionRef: {
             type: Schema.Types.ObjectId,
             ref: "Collection",
@@ -143,11 +146,16 @@ const productSchema = new Schema(
     }
 );
 
+productSchema.pre("save", function () {
+    if (this.basePrice !== undefined) this.finalPrice = getUnitPrice(this);
+});
+
 productSchema.index({ published: 1, featured: 1 });
 productSchema.index({ published: 1, isDeleted: 1, createdAt: -1 });
 productSchema.index({ published: 1, isDeleted: 1, soldCount: -1, createdAt: -1 });
 productSchema.index({ published: 1, isDeleted: 1, isFeatured: 1, createdAt: -1 });
 productSchema.index({ published: 1, isDeleted: 1, collectionRef: 1, createdAt: -1 });
+productSchema.index({ published: 1, isDeleted: 1, finalPrice: 1, _id: 1 });
 productSchema.index({ collectionRef: 1 });
 productSchema.index({ category: 1, published: 1, isDeleted: 1, createdAt: -1 });
 
@@ -160,3 +168,13 @@ export const LIVE_PRODUCT = { published: true, isDeleted: NOT_DELETED };
 export const PRODUCT_CARD_FIELDS = "name slug basePrice discount thumbnail collectionRef category variants customSizing.enabled isFeatured soldCount createdAt";
 
 export const Product = mongoose.model("Product", productSchema);
+
+// Products from before finalPrice existed, or added straight to the database
+export const fillFinalPrices = () => Product.collection.updateMany(
+    { finalPrice: { $exists: false }, basePrice: { $type: "number" } },
+    [{
+        $set: {
+            finalPrice: { $round: [{ $multiply: ["$basePrice", { $subtract: [1, { $divide: [{ $ifNull: ["$discount", 0] }, 100] }] }] }, 2] }
+        }
+    }]
+);

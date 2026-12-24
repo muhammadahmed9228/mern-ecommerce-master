@@ -1,13 +1,11 @@
 import { Link } from "react-router-dom";
+import { calculateItemPrice } from "../../cart/cartPricing";
 import useCurrency from "../../currency/hooks/useCurrency";
 import WishlistButton from "../../wishlist/components/WishlistButton";
 
-export default function ProductCard({ product }) {
+export default function ProductCard({ product, isAboveFold = false }) {
   const { formatPrice } = useCurrency();
-  // Calculate price if discount exists
-  const finalPrice = product.discount
-    ? product.basePrice - product.basePrice * (product.discount / 100)
-    : product.basePrice;
+  const finalPrice = calculateItemPrice(product);
 
   // Calculate how many variants this product has
   const variantCount = product.variants?.length || 0;
@@ -21,6 +19,7 @@ export default function ProductCard({ product }) {
           <img
             src={product.thumbnail.url}
             alt={product.name}
+            loading={isAboveFold ? "eager" : "lazy"}
             className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.04]"
           />
         ) : (

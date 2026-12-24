@@ -3,6 +3,8 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { LIVE_PRODUCT, NOT_DELETED, Product, PRODUCT_CARD_FIELDS } from "./product.model.js";
+import { getUnitPrice } from "../../utils/money.js";
+import { getDateRangeFilter } from "../../utils/storeDates.js";
 import { getPagination } from "../../utils/pagination.js";
 import { getStoreCode } from "../../config/store.config.js";
 import { buildNameFilter, normalizeSearchQuery, toSearchResult } from "./product.search.js";
@@ -148,7 +150,7 @@ export const createProduct = asyncHandler(async (req, res) => {
 });
 
 export const getAllProducts = asyncHandler(async (req, res) => {
-    const { search, ids, collection, category, featured, published, stock, sort, dateRange, dateFrom, dateTo } = req.query;
+    const { search, ids, collection, category, featured, published, stock, sort } = req.query;
     const { page, limit, skip } = getPagination(req.query, { defaultLimit: 10 });
     const isAdmin = req.user && req.user.role === "admin";
     
@@ -180,38 +182,8 @@ export const getAllProducts = asyncHandler(async (req, res) => {
         if (featured === 'true') baseQuery.isFeatured = true;
     }
 
-    const now = new Date();
-    let rangeStart;
-    let rangeEnd;
-    if (dateRange === "today") {
-        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        rangeEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-    } else if (dateRange === "this_week") {
-        rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-        rangeEnd = new Date(rangeStart);
-        rangeEnd.setDate(rangeStart.getDate() + 7);
-    } else if (dateRange === "this_month") {
-        rangeStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        rangeEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-    } else if (dateRange === "this_year") {
-        rangeStart = new Date(now.getFullYear(), 0, 1);
-        rangeEnd = new Date(now.getFullYear() + 1, 0, 1);
-    } else if (dateRange === "custom") {
-        rangeStart = dateFrom ? new Date(`${dateFrom}T00:00:00`) : null;
-        rangeEnd = dateTo ? new Date(`${dateTo}T00:00:00`) : null;
-        if (rangeEnd) rangeEnd.setDate(rangeEnd.getDate() + 1);
-        if ((rangeStart && Number.isNaN(rangeStart.getTime())) || (rangeEnd && Number.isNaN(rangeEnd.getTime()))) {
-            throw new ApiError(400, "Invalid custom date range provided");
-        }
-        if (rangeStart && rangeEnd && rangeStart >= rangeEnd) {
-            throw new ApiError(400, "Custom start date must be before the end date");
-        }
-    }
-    if (rangeStart || rangeEnd) {
-        baseQuery.createdAt = {};
-        if (rangeStart) baseQuery.createdAt.$gte = rangeStart;
-        if (rangeEnd) baseQuery.createdAt.$lt = rangeEnd;
-    }
+    const createdAt = getDateRangeFilter(req.query);
+    if (createdAt) baseQuery.createdAt = createdAt;
 
     // Product counts by collection, shown in the admin panel only
     const collectionCountsAgg = !isAdmin ? [] : await Product.aggregate([
@@ -236,8 +208,8 @@ export const getAllProducts = asyncHandler(async (req, res) => {
     }
 
     let sortOptions = { createdAt: -1 };
-    if (sort === "price_asc") sortOptions = { basePrice: 1 };
-    else if (sort === "price_desc") sortOptions = { basePrice: -1 };
+    if (sort === "price_asc") sortOptions = { finalPrice: 1, _id: 1 };
+    else if (sort === "price_desc") sortOptions = { finalPrice: -1, _id: -1 };
     else if (sort === "bestselling") sortOptions = { soldCount: -1 };
     else if (sort === "featured") sortOptions = { isFeatured: -1, createdAt: -1 };
 
@@ -400,7 +372,12 @@ export const updateProductById = asyncHandler(async (req, res) => {
         const saved = await Product.findById(req.params.id).session(session).lean();
         if (!saved) throw new ApiError(404, "Product not found");
 
-        const changes = Array.isArray(variants) ? { ...updates, variants: mergeStock(variants, saved.variants || []) } : updates;
+        const changes = {
+            ...updates,
+            ...(Array.isArray(variants) && { variants: mergeStock(variants, saved.variants || []) })
+        };
+        const { basePrice, discount } = { ...saved, ...changes };
+        if (Number.isFinite(getUnitPrice({ basePrice, discount }))) changes.finalPrice = getUnitPrice({ basePrice, discount });
         product = await Product.findByIdAndUpdate(saved._id, { $set: changes }, { new: true, runValidators: true, session });
     });
     notifyBackInStock(product._id); // Not awaited: emails are sent in the background

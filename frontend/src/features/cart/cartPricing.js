@@ -1,12 +1,16 @@
 import { toMeasurementList } from "./measurements.js";
 
+export const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+// Rounded like on the server (getUnitPrice in backend/src/utils/money.js), so
+// the total shown is the total charged
 export const calculateItemPrice = (item = {}) => {
   const basePrice = Number(item.basePrice ?? 0);
   const priceVariation = Number(item.priceVariation ?? 0); // This is now the custom surcharge
   const discount = Number(item.discount ?? 0);
   const currentBasePrice = basePrice + priceVariation;
 
-  return discount > 0 ? currentBasePrice - currentBasePrice * (discount / 100) : currentBasePrice;
+  return roundMoney(currentBasePrice * (1 - discount / 100));
 };
 
 export const normalizeCartItem = (item = {}) => {
@@ -42,15 +46,13 @@ export const normalizeCartItem = (item = {}) => {
   return normalized;
 };
 
-export const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
-
 // Same sum as the server (backend/src/modules/bundles/bundle.service.js),
 // which checks the bundle again and has the final say.
 export const getBundleDiscount = ({ discountType, discountValue }, itemsTotal) =>
   roundMoney(discountType === "percent" ? itemsTotal * (discountValue / 100) : Math.max(0, itemsTotal - discountValue));
 
 export const getItemsTotal = (items) =>
-  items.reduce((total, item) => total + calculateItemPrice(item) * item.quantity, 0);
+  roundMoney(items.reduce((total, item) => total + calculateItemPrice(item) * item.quantity, 0));
 
 // Splits the cart into single items and bundles, keeping the order they were added
 export const groupCartItems = (items) => {
@@ -80,5 +82,5 @@ export const getCartTotals = (items) => {
       .filter((group) => group.bundle)
       .reduce((total, group) => total + getBundleDiscount(group.bundle, getItemsTotal(group.items)), 0),
   );
-  return { subtotal, bundleDiscount, cartAmount: subtotal - bundleDiscount };
+  return { subtotal, bundleDiscount, cartAmount: roundMoney(subtotal - bundleDiscount) };
 };

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Resend } from "resend";
 import { createProduct, createUser, getStock, placeOrder, Product, send, toLine, useDatabase } from "./helpers.js";
 
 const { Order } = await import("../../src/modules/orders/order.model.js");
@@ -204,4 +205,50 @@ test("saving a product while orders come in loses none of them", async () => {
     ]);
     assert.deepEqual([...new Set(results.map(({ status }) => status))].sort(), [200, 201]);
     assert.equal(await getStock(product), 25);
+});
+
+test("unit prices are rounded, so the lines add up to the subtotal and the total", async () => {
+    const product = await createProduct({ basePrice: 999, discount: 33 }); // 669.33 instead of 669.3299999
+    const { items, pricing } = (await placeOrder([toLine(product, 3)], { expectedTotal: 2257.99 })).body.data;
+    assert.equal(items[0].unitPrice, 669.33);
+    assert.deepEqual([pricing.subtotal, pricing.total], [2007.99, 2257.99]);
+});
+
+test("the status email is sent only when the status changes", async (t) => {
+    const admin = await createUser("admin");
+    const { _id } = (await placeOrder([toLine(await createProduct())])).body.data;
+    const savedKey = process.env.RESEND_API_KEY;
+    Object.assign(process.env, { EMAIL_TEST_MODE: "false", RESEND_API_KEY: "re_test" });
+    t.after(() => {
+        process.env.EMAIL_TEST_MODE = "true";
+        if (savedKey === undefined) delete process.env.RESEND_API_KEY;
+        else process.env.RESEND_API_KEY = savedKey;
+    });
+    const log = t.mock.method(console, "log", () => {});
+    const emails = t.mock.method(Object.getPrototypeOf(new Resend("re_test").emails), "send", async () => ({ data: { id: "1" }, error: null }));
+    const setStatus = async (status) => {
+        assert.equal((await send("patch", `/orders/${_id}/status`, { user: admin, body: { status } })).status, 200);
+        return emails.mock.callCount();
+    };
+    assert.equal(await setStatus("Pending"), 0);
+    assert.equal(await setStatus("Shipped"), 1);
+    assert.equal(await setStatus("Shipped"), 1);
+    assert.equal(await setStatus("Cancelled"), 2);
+    assert.equal(await setStatus("Cancelled"), 2);
+    assert.match(log.mock.calls[0].arguments[0], /s\*\*\*@example\.com/);
+});
+
+test("coupons and order filters use the store's day", async (t) => {
+    process.env.STORE_TIMEZONE = "America/New_York";
+    t.after(() => { delete process.env.STORE_TIMEZONE; });
+    const admin = await createUser("admin");
+    const coupon = { code: "NEWYORK", discountType: "fixed", discountValue: 5, expiryDate: "2099-12-25" };
+    assert.equal((await send("post", "/coupons", { user: admin, body: coupon })).status, 201);
+    const [saved] = (await send("get", "/coupons", { user: admin })).body.data;
+    assert.deepEqual([saved.expiryDate, saved.expiryDay], ["2099-12-26T04:59:59.999Z", "2099-12-25"]);
+
+    const { _id } = (await placeOrder([toLine(await createProduct())])).body.data;
+    await Order.collection.updateOne({}, { $set: { createdAt: new Date("2026-11-02T04:30:00Z") } }); // 1 November, 23:30
+    const find = async (day) => (await send("get", `/orders?dateRange=custom&dateFrom=${day}&dateTo=${day}`, { user: admin })).body.data.orders.map((order) => order._id);
+    assert.deepEqual([await find("2026-11-01"), await find("2026-11-02")], [[_id], []]);
 });

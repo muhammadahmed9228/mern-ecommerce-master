@@ -90,10 +90,6 @@ export default function AdminCouponsPage() {
       toast.error("Expiry date is required");
       return;
     }
-    if (!editingId && new Date(`${form.expiryDate}T23:59:59`) < new Date()) {
-      toast.error("Expiry date must be in the future");
-      return;
-    }
 
     setSaving(true);
     try {
@@ -131,7 +127,7 @@ export default function AdminCouponsPage() {
       discountValue: coupon.discountValue,
       minimumOrderAmount: coupon.minimumOrderAmount,
       maximumOrderAmount: coupon.maximumOrderAmount ?? "",
-      expiryDate: coupon.expiryDate ? coupon.expiryDate.slice(0, 10) : "",
+      expiryDate: coupon.expiryDay,
       isActive: Boolean(coupon.isActive),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -361,7 +357,7 @@ export default function AdminCouponsPage() {
                           : "None"}
                       </td>
                       <td className="p-3 text-neutral-600">
-                        {new Date(coupon.expiryDate).toLocaleDateString()}
+                        {new Date(`${coupon.expiryDay}T00:00`).toLocaleDateString()}
                       </td>
                       <td className="p-3">
                         <span

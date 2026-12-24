@@ -1,9 +1,10 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { getStoreTimeZone } from "../../config/store.config.js";
+import { getMarket, getStoreTimeZone } from "../../config/store.config.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { BYTE_ORDER_MARK, toCsvRow } from "../../utils/csv.js";
+import { toStoreDay } from "../../utils/storeDates.js";
 import { buildOrderFilter } from "./order.filter.js";
 import { Order, ORDER_STATUSES } from "./order.model.js";
 
@@ -11,8 +12,11 @@ const oneLine = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
 
 // Couriers expect local numbers: +92 300 1234567 becomes 03001234567
 export const toCourierPhone = (phone) => {
+    const { phoneCode } = getMarket();
+    const isInternational = /^\s*(\+|00)/.test(phone ?? "");
     const digits = String(phone ?? "").replace(/\D/g, "").replace(/^00/, "");
-    return /^92\d{10}$/.test(digits) ? `0${digits.slice(2)}` : digits;
+    if (!phoneCode || !digits.startsWith(phoneCode) || (!isInternational && digits.length < 11)) return digits;
+    return `${phoneCode === "1" ? "" : "0"}${digits.slice(phoneCode.length)}`; // US and Canadian numbers have no 0
 };
 
 const toItemSummary = (items) => items
@@ -62,7 +66,7 @@ export const exportOrders = asyncHandler(async (req, res) => {
 
     res.set({
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="orders-${new Date().toISOString().slice(0, 10)}.csv"`,
+        "Content-Disposition": `attachment; filename="orders-${toStoreDay(new Date())}.csv"`,
         "Cache-Control": "no-store"
     });
     try {

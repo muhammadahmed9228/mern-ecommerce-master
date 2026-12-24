@@ -8,6 +8,11 @@ test("SEO XML values are escaped", () => {
     assert.equal(escapeXml("A & B <C> \"D\" 'E'"), "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;");
 });
 
+test("the bundle page is in the sitemap only while it exists", () => {
+    assert.match(buildSitemapXml({ hasBundles: true }), /example\.com\/bundles<\/loc>/);
+    assert.doesNotMatch(buildSitemapXml(), /\/bundles/);
+});
+
 test("sitemap contains public static, collection, and product URLs", () => {
     const sitemap = buildSitemapXml({
         products: [{ _id: "product-1", updatedAt: "2026-11-18T00:00:00.000Z" }],

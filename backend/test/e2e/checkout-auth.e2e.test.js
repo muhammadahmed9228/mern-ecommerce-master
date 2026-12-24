@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import request from "supertest";
 import axios from "axios";
+import jwt from "jsonwebtoken";
 
 process.env.NODE_ENV = "development";
 process.env.EMAIL_TEST_MODE = "true";
@@ -203,7 +204,7 @@ test("refresh rotates HTTP-only cookies without returning tokens in JSON", async
         password: "Password123",
         isEmailVerified: true
     });
-    const refreshToken = user.generateRefreshToken();
+    const refreshToken = jwt.sign({ _id: user._id }, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
     user.refreshTokenHash = hashRefreshToken(refreshToken);
     await user.save({ validateBeforeSave: false });
 

@@ -4,35 +4,19 @@ import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { User } from "../auth/user.model.js";
 import crypto from "crypto";
-import jwt from "jsonwebtoken";
 import { sendEmailVerificationEmail, sendPasswordResetEmail } from "../../services/email.service.js";
 import { assertHuman } from "../../services/turnstile.service.js";
 import { createCsrfToken, isCsrfToken } from "../../middleware/csrf.middleware.js";
 import { getCookieOptions, getTokenCookieOptions } from "../../config/cookies.js";
 import { isEmail } from "../../utils/validate.js";
-import {
-    hashRefreshToken,
-    MIN_PASSWORD_LENGTH,
-    refreshTokenMatches,
-} from "./auth.security.js";
+import { MIN_PASSWORD_LENGTH } from "./auth.security.js";
+import { endAllSessions, endSession, refreshSession, startSession } from "./session.service.js";
 
 const RESET_EMAIL_COOLDOWN = 2 * 60 * 1000; // Per account
 
-const generateAccessAndRefreshTokens = async (userId) => {
-    try {
-        const user = await User.findById(userId);
-        const accessToken = user.generateAccessToken();
-        const refreshToken = user.generateRefreshToken();
-
-        user.refreshTokenHash = hashRefreshToken(refreshToken);
-        user.refreshToken = undefined;
-        await user.save({ validateBeforeSave: false });
-
-        return { accessToken, refreshToken };
-    } catch (error) {
-        throw new ApiError(500, "Something went wrong while generating tokens");
-    }
-};
+const setAuthCookies = (res, { accessToken, refreshToken }) => res
+    .cookie("accessToken", accessToken, getTokenCookieOptions(accessToken))
+    .cookie("refreshToken", refreshToken, getTokenCookieOptions(refreshToken));
 
 const clearAuthCookies = (res) => res
     .clearCookie("accessToken", getCookieOptions())
@@ -117,106 +101,35 @@ export const loginUser = asyncHandler(async (req, res) => {
         throw new ApiError(403, "Please verify your email address before signing in");
     }
 
-    const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user._id);
+    setAuthCookies(res, await startSession(user));
 
     const loggedInUser = await User.findById(user._id)
         .select("-password");
 
-    return res
-        .status(200)
-        .cookie("accessToken", accessToken, getTokenCookieOptions(accessToken))
-        .cookie("refreshToken", refreshToken, getTokenCookieOptions(refreshToken))
-        .json(
-            new ApiResponse(
-                200,
-                { user: loggedInUser },
-                "User logged in successfully"
-            )
-        );
+    return res.status(200).json(new ApiResponse(200, { user: loggedInUser }, "User logged in successfully"));
 });
 
 export const logoutUser = asyncHandler(async (req, res) => {
-    let userId = req.user?._id;
-    const refreshToken = req.cookies?.refreshToken;
+    // Other devices stay signed in
+    await endSession(req.cookies || {});
 
-    // Logout must still revoke the session when the short-lived access token
-    // has already expired.
-    if (!userId && refreshToken) {
-        try {
-            const decodedToken = jwt.verify(
-                refreshToken,
-                process.env.REFRESH_TOKEN_SECRET
-            );
-            userId = decodedToken?._id;
-        } catch {
-            // The cookies are cleared below even when the refresh token is
-            // missing or already invalid.
-        }
-    }
-
-    if (userId) {
-        await User.findByIdAndUpdate(
-            userId,
-            {
-                $unset: { refreshToken: 1, refreshTokenHash: 1 },
-                $inc: { tokenVersion: 1 },
-            },
-            { new: true }
-        );
-    }
-
-    return res
+    return clearAuthCookies(res)
         .status(200)
-        .clearCookie("accessToken", getCookieOptions())
-        .clearCookie("refreshToken", getCookieOptions())
         .json(new ApiResponse(200, {}, "User logged out successfully"));
 });
 
 export const refreshAccessToken = asyncHandler(async (req, res) => {
     const refreshToken = req.cookies?.refreshToken;
-
-    if (!refreshToken) {
-        return clearAuthCookies(res)
-            .status(401)
-            .json(new ApiResponse(401, null, "Invalid or expired refresh token"));
+    const session = refreshToken && await refreshSession(refreshToken);
+    if (!session) {
+        clearAuthCookies(res);
+        throw new ApiError(401, "Invalid or expired refresh token");
     }
 
-    let decodedToken;
-    try {
-        decodedToken = jwt.verify(
-            refreshToken,
-            process.env.REFRESH_TOKEN_SECRET
-        );
-    } catch {
-        return clearAuthCookies(res)
-            .status(401)
-            .json(new ApiResponse(401, null, "Invalid or expired refresh token"));
-    }
-
-    const user = await User.findById(decodedToken?._id).select("+refreshToken +refreshTokenHash");
-    if (!user || !refreshTokenMatches(refreshToken, user)) {
-        return clearAuthCookies(res)
-            .status(401)
-            .json(new ApiResponse(401, null, "Invalid or expired refresh token"));
-    }
-
-    const { accessToken: newAccessToken, refreshToken: newRefreshToken } =
-        await generateAccessAndRefreshTokens(user._id);
-
-    const loggedInUser = await User.findById(user._id)
-        .select("-password");
-
-    return res
+    const user = await User.findById(session.user._id).select("-password");
+    return setAuthCookies(res, session)
         .status(200)
-        .cookie("accessToken", newAccessToken, getTokenCookieOptions(newAccessToken))
-        .cookie("refreshToken", newRefreshToken, getTokenCookieOptions(newRefreshToken))
-        .json(
-            new ApiResponse(
-                200,
-                { user: loggedInUser },
-                "Session refreshed successfully"
-            )
-        );
+        .json(new ApiResponse(200, { user }, "Session refreshed successfully"));
 });
 
 export const getCurrentUser = asyncHandler(async (req, res) => {
@@ -258,8 +171,10 @@ export const changeCurrentPassword = asyncHandler(async (req, res) => {
     user.refreshTokenHash = undefined;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     await user.save({ validateBeforeSave: false }); // Pre-save hook will hash it
+    await endAllSessions(user._id);
 
-    return res
+    // Every device is signed out, this one too
+    return clearAuthCookies(res)
         .status(200)
         .json(new ApiResponse(200, {}, "Password updated successfully"));
 });
@@ -391,6 +306,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;
 
     await user.save({ validateBeforeSave: false });
+    await endAllSessions(user._id);
 
     return res
         .status(200)
@@ -400,6 +316,17 @@ export const resetPassword = asyncHandler(async (req, res) => {
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+const verifyGoogleToken = async (token) => {
+    try {
+        const ticket = await client.verifyIdToken({ idToken: token, audience: process.env.GOOGLE_CLIENT_ID });
+        return ticket.getPayload();
+    } catch (error) {
+        // Google's messages can end with the token itself or the customer's details
+        console.error("Google sign-in refused:", String(error.message).split(":", 1)[0]);
+        throw new ApiError(401, "Invalid Google token");
+    }
+};
+
 export const googleLogin = asyncHandler(async (req, res) => {
     const { token } = req.body;
 
@@ -407,78 +334,61 @@ export const googleLogin = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Google token is required");
     }
 
-    try {
-        // 1. Verify the token securely with Google
-        const ticket = await client.verifyIdToken({
-            idToken: token,
-            audience: process.env.GOOGLE_CLIENT_ID,
+    // 1. Verify the token securely with Google
+    const payload = await verifyGoogleToken(token);
+
+    // 2. Extract the user's details from the verified token
+    const { email: googleEmail, email_verified: isGoogleEmailVerified, name, picture, sub: googleId } = payload;
+    if (!isGoogleEmailVerified) throw new ApiError(401, "The email address of this Google account is not verified");
+    const email = googleEmail.toLowerCase();
+
+    // 3. Check if the user already exists in your database
+    let user = await User.findOne({ email });
+
+    if (!user) {
+        // 4. If they don't exist, create a new account automatically
+        user = await User.create({
+            name,
+            email,
+            googleId,
+            avatar: picture,
+            // If you have email verification in your app, auto-verify them!
+            isEmailVerified: true
         });
-
-        // 2. Extract the user's details from the verified token
-        const { email: googleEmail, email_verified: isGoogleEmailVerified, name, picture, sub: googleId } = ticket.getPayload();
-        if (!isGoogleEmailVerified) throw new Error("The Google account's email address is not verified");
-        const email = googleEmail.toLowerCase();
-
-        // 3. Check if the user already exists in your database
-        let user = await User.findOne({ email });
-
-        if (!user) {
-            // 4. If they don't exist, create a new account automatically
-            user = await User.create({
-                name,
-                email,
-                googleId,
-                avatar: picture,
-                // If you have email verification in your app, auto-verify them!
-                isEmailVerified: true 
-            });
-        } else if (!user.googleId) {
-            // Nobody has proven they own this email yet, so whoever registered
-            // it may be someone else. Drop everything they set, or their
-            // password would open the real owner's account.
-            if (user.isEmailVerified === false) {
-                user.name = name;
-                user.phone = undefined;
-                user.password = undefined;
-                user.refreshToken = undefined;
-                user.refreshTokenHash = undefined;
-                user.emailVerificationToken = undefined;
-                user.emailVerificationExpiry = undefined;
-                user.forgotPasswordToken = undefined;
-                user.forgotPasswordExpiry = undefined;
-                user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-            }
-            // If they signed up manually before, link their Google account now
-            user.googleId = googleId;
-            if (!user.avatar) user.avatar = picture;
-            user.isEmailVerified = true;
-            await user.save();
-        } else if (user.isEmailVerified === false) {
-            // Google has already verified ownership of this email address.
-            user.isEmailVerified = true;
-            await user.save({ validateBeforeSave: false });
+    } else if (!user.googleId) {
+        // Nobody has proven they own this email yet, so whoever registered
+        // it may be someone else. Drop everything they set, or their
+        // password would open the real owner's account.
+        const takesOver = user.isEmailVerified === false;
+        if (takesOver) {
+            user.name = name;
+            user.phone = undefined;
+            user.password = undefined;
+            user.refreshToken = undefined;
+            user.refreshTokenHash = undefined;
+            user.emailVerificationToken = undefined;
+            user.emailVerificationExpiry = undefined;
+            user.forgotPasswordToken = undefined;
+            user.forgotPasswordExpiry = undefined;
+            user.tokenVersion = (user.tokenVersion ?? 0) + 1;
         }
-
-        const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user._id);
-
-        // Remove sensitive info before sending response
-        const loggedInUser = await User.findById(user._id)
-            .select("-password");
-
-        return res
-            .status(200)
-            .cookie("accessToken", accessToken, getTokenCookieOptions(accessToken))
-            .cookie("refreshToken", refreshToken, getTokenCookieOptions(refreshToken))
-            .json(
-                new ApiResponse(
-                    200,
-                    { user: loggedInUser },
-                    "Google Login Successful"
-                )
-            );
-
-    } catch (error) {
-        console.error("Google Auth Error:", error);
-        throw new ApiError(401, "Invalid Google token");
+        // If they signed up manually before, link their Google account now
+        user.googleId = googleId;
+        if (!user.avatar) user.avatar = picture;
+        user.isEmailVerified = true;
+        await user.save();
+        if (takesOver) await endAllSessions(user._id);
+    } else if (user.isEmailVerified === false) {
+        // Google has already verified ownership of this email address.
+        user.isEmailVerified = true;
+        await user.save({ validateBeforeSave: false });
     }
+
+    setAuthCookies(res, await startSession(user));
+
+    // Remove sensitive info before sending response
+    const loggedInUser = await User.findById(user._id)
+        .select("-password");
+
+    return res.status(200).json(new ApiResponse(200, { user: loggedInUser }, "Google Login Successful"));
 });

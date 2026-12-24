@@ -140,7 +140,7 @@ export default function BundleForm({ bundle, onSubmit, onCancel, isSubmitting })
             <ul className="max-h-76 divide-y divide-neutral-200 overflow-y-auto">
               {products.map((product) => (
                 <li key={product._id} className="flex items-center gap-3 py-2 text-sm">
-                  <img src={product.thumbnail?.url} alt="" className="h-12 w-9 shrink-0 bg-brand-secondary/30 object-cover" />
+                  <img src={product.thumbnail?.url} alt="" loading="lazy" className="h-12 w-9 shrink-0 bg-brand-secondary/30 object-cover" />
                   <span className="min-w-0 flex-1 truncate">
                     {product.name}
                     {(product.isDeleted || !product.published) && <span className="block text-xs text-neutral-600">{product.isDeleted ? "Deleted" : "Draft"}, not shown to customers</span>}

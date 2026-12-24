@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useReducer } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { formatPrice } from "../../../utils/formatPrice";
@@ -53,35 +53,40 @@ export default function AdminProductsPage() {
   }, []);
 
   // Fetch Products when filters or pagination change
+  const filterParams = useMemo(() => ({
+    ...(published && { published }),
+    ...(featured && { featured }),
+    ...(stock && { stock }),
+    ...(collection && { collection }),
+    ...(search && { search }),
+    ...(dateRange && { dateRange }),
+    ...(dateRange === "custom" && dateFrom && { dateFrom }),
+    ...(dateRange === "custom" && dateTo && { dateTo }),
+  }), [published, featured, stock, collection, search, dateRange, dateFrom, dateTo]);
+
+  const [reloadKey, reload] = useReducer((count) => count + 1, 0);
+
   useEffect(() => {
-    fetchProducts();
-  }, [page, limit, sort, published, featured, stock, collection, search, dateRange, dateFrom, dateTo]);
-
-  const fetchProducts = async () => {
-    setLoading(true);
-    try {
-      const params = { page, limit, sort };
-      if (published) params.published = published;
-      if (featured) params.featured = featured;
-      if (stock) params.stock = stock;
-      if (collection) params.collection = collection;
-      if (search) params.search = search;
-      if (dateRange) params.dateRange = dateRange;
-      if (dateRange === "custom") {
-        if (dateFrom) params.dateFrom = dateFrom;
-        if (dateTo) params.dateTo = dateTo;
+    let active = true; // A slower, older answer must not replace a newer one
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await getAdminProductsApi({ page, limit, sort, ...filterParams });
+        if (!active) return;
+        setProducts(response.data.products || response.data);
+        setTotalPages(response.data.pages || 1);
+        if (response.data.collectionCounts) setCollectionCounts(response.data.collectionCounts);
+      } catch {
+        if (active) toast.error("Failed to load products");
+      } finally {
+        if (active) setLoading(false);
       }
-
-      const response = await getAdminProductsApi(params);
-      setProducts(response.data.products || response.data);
-      setTotalPages(response.data.pages || 1);
-      if (response.data.collectionCounts) setCollectionCounts(response.data.collectionCounts);
-    } catch (error) {
-      toast.error("Failed to load products");
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [page, limit, sort, filterParams, reloadKey]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -156,7 +161,7 @@ export default function AdminProductsPage() {
       await bulkUpdateProductsApi({ ids: selectedIds, action });
       toast.success("Bulk action completed");
       setSelectedIds([]);
-      fetchProducts();
+      reload();
     } catch (error) {
       toast.error(error.message || "Failed to complete bulk action");
     }
@@ -177,7 +182,7 @@ export default function AdminProductsPage() {
       setDeleteTarget(null);
       setSelectedIds([]);
       toast.success("Product moved to trash");
-      fetchProducts();
+      reload();
     } catch (error) {
       toast.error(error.message || "Failed to delete product");
     }
@@ -347,7 +352,7 @@ export default function AdminProductsPage() {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-4">
                           {product.thumbnail?.url ? (
-                            <img src={product.thumbnail.url} alt={product.name} className="w-12 h-16 object-cover rounded border" />
+                            <img src={product.thumbnail.url} alt={product.name} loading="lazy" className="w-12 h-16 object-cover rounded border" />
                           ) : (
                             <div className="w-12 h-16 bg-neutral-200 rounded border"></div>
                           )}

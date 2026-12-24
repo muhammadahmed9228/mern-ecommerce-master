@@ -28,6 +28,8 @@ const abandonedCartSchema = new Schema(
         subtotal: { type: Number, required: true },
         recoveryToken: { type: String, required: true, unique: true },
         reminderSentAt: { type: Date, default: null },
+        reminderAttempts: { type: Number, default: 0 }, // Emails that couldn't be sent
+        nextReminderAt: { type: Date, default: null }, // Set to leave the cart alone until then
         recovered: { type: Boolean, default: false }
     },
     { timestamps: true }

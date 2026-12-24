@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useReducer } from "react";
 import { toast } from "react-toastify";
 import {
   getAdminCollectionsApi,
@@ -36,25 +36,28 @@ export default function AdminCollectionsPage() {
     setPage(1);
   };
 
+  const [reloadKey, reload] = useReducer((count) => count + 1, 0);
+
   useEffect(() => {
-    fetchCollections();
-  }, [page, limit, sort, status]);
-
-  const fetchCollections = async () => {
-    setLoading(true);
-    try {
-      const params = { page, limit, sort };
-      if (status) params.status = status;
-
-      const response = await getAdminCollectionsApi(params);
-      setCollections(response.data.collections || response.data);
-      setTotalPages(response.data.pages || 1);
-    } catch (error) {
-      toast.error("Failed to load collections");
-    } finally {
-      setLoading(false);
-    }
-  };
+    let active = true; // A slower, older answer must not replace a newer one
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await getAdminCollectionsApi({ page, limit, sort, ...(status && { status }) });
+        if (!active) return;
+        setCollections(response.data.collections || response.data);
+        setTotalPages(response.data.pages || 1);
+      } catch {
+        if (active) toast.error("Failed to load collections");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [page, limit, sort, status, reloadKey]);
 
   const handleCreateOrUpdate = async (formData) => {
     setSubmitting(true);
@@ -68,7 +71,7 @@ export default function AdminCollectionsPage() {
       }
       setShowForm(false);
       setEditingCollection(null);
-      fetchCollections();
+      reload();
     } catch (error) {
       toast.error(error.message || "Failed to save collection");
     } finally {
@@ -87,8 +90,8 @@ export default function AdminCollectionsPage() {
     try {
       await deleteCollectionApi(id);
       toast.success("Collection deleted!");
-      fetchCollections();
-    } catch (error) {
+      reload();
+    } catch {
       toast.error("Failed to delete collection");
     }
   };
@@ -112,6 +115,7 @@ export default function AdminCollectionsPage() {
 
       {showForm && (
         <CollectionForm
+          key={editingCollection?._id || "new"}
           initialData={editingCollection}
           onSubmit={handleCreateOrUpdate}
           onCancel={() => {
@@ -282,6 +286,7 @@ export default function AdminCollectionsPage() {
               <img
                 src={selectedCollection.image.url}
                 alt={selectedCollection.name}
+                loading="lazy"
                 className="w-full h-48 object-cover rounded border"
               />
             ) : (

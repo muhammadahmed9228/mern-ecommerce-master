@@ -1,21 +1,18 @@
 import { Coupon } from "./coupon.model.js";
 import { ApiError } from "../../utils/ApiError.js";
+import { formatMoney, roundMoney } from "../../utils/money.js";
+import { endOfStoreDay, isDay, toStoreDay } from "../../utils/storeDates.js";
 
 export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,32}$/;
 
 export const normalizeCouponCode = (code) => String(code || "").trim().toUpperCase();
 
-export const roundMoney = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
-
+// A coupon works until the end of its last day in the store's time zone
 export const toEndOfDay = (dateInput) => {
-    if (typeof dateInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
-        const [year, month, day] = dateInput.trim().split("-").map(Number);
-        return new Date(year, month - 1, day, 23, 59, 59, 999);
-    }
-    const date = dateInput instanceof Date ? new Date(dateInput) : new Date(dateInput);
-    if (Number.isNaN(date.getTime())) return date;
-    date.setHours(23, 59, 59, 999);
-    return date;
+    const text = typeof dateInput === "string" ? dateInput.trim() : dateInput;
+    if (isDay(text)) return endOfStoreDay(text);
+    const date = new Date(text);
+    return Number.isNaN(date.getTime()) ? date : endOfStoreDay(toStoreDay(date));
 };
 
 export const assertValidCouponPayload = ({
@@ -92,10 +89,10 @@ export const validateCoupon = async (code, subtotal) => {
         throw new ApiError(400, "This coupon has expired");
     }
     if (amount < coupon.minimumOrderAmount) {
-        throw new ApiError(400, `Minimum order amount is Rs. ${coupon.minimumOrderAmount.toLocaleString()}`);
+        throw new ApiError(400, `Minimum order amount is ${formatMoney(coupon.minimumOrderAmount)}`);
     }
     if (coupon.maximumOrderAmount !== null && coupon.maximumOrderAmount !== undefined && amount > coupon.maximumOrderAmount) {
-        throw new ApiError(400, `This coupon is only valid for orders up to Rs. ${coupon.maximumOrderAmount.toLocaleString()}`);
+        throw new ApiError(400, `This coupon is only valid for orders up to ${formatMoney(coupon.maximumOrderAmount)}`);
     }
 
     const rawDiscount = coupon.discountType === "percentage"

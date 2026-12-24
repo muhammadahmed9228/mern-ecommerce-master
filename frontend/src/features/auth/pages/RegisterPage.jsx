@@ -44,9 +44,11 @@ export default function RegisterPage() {
       <h2 className="text-2xl font-serif font-bold text-center mb-6">Create Account</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-1">Full Name</label>
+          <label htmlFor="register-name" className="block text-sm font-medium mb-1">Full Name</label>
           <input
+            id="register-name"
             type="text"
+            autoComplete="name"
             name="name"
             required
             value={formData.name}
@@ -55,9 +57,11 @@ export default function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Email Address</label>
+          <label htmlFor="register-email" className="block text-sm font-medium mb-1">Email Address</label>
           <input
+            id="register-email"
             type="email"
+            autoComplete="email"
             name="email"
             required
             value={formData.email}
@@ -66,9 +70,11 @@ export default function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Phone Number (Optional)</label>
+          <label htmlFor="register-phone" className="block text-sm font-medium mb-1">Phone Number (Optional)</label>
           <input
-            type="text"
+            id="register-phone"
+            type="tel"
+            autoComplete="tel"
             name="phone"
             value={formData.phone}
             onChange={handleChange}
@@ -76,8 +82,9 @@ export default function RegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Password</label>
+          <label htmlFor="register-password" className="block text-sm font-medium mb-1">Password</label>
           <PasswordInput
+            id="register-password"
             name="password"
             required
             minLength={8}

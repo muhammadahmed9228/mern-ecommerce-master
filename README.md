@@ -47,9 +47,31 @@ Every variable is described in `backend/.env.example` and `frontend/.env.example
 | `VITE_META_PIXEL_ID`, `VITE_GA4_MEASUREMENT_ID` | frontend | Optional. Nothing is tracked until one is set and the visitor accepts the cookie banner. |
 | `COOKIE_SAME_SITE` | backend | Optional. `none` in production by default, which works when the API and the store are on different domains. If both share a domain, such as `shop.com` and `api.shop.com`, use `lax`: it is safer, and some browsers block `none`. |
 | `PRERENDER_ALLOW_OFFLINE` | frontend | The build fails if the API can't be reached, because product pages would lose their SEO tags. Set to `true` to build anyway. |
-| `STORE_TIMEZONE` | backend | Optional, `Asia/Karachi` by default. Decides where a day starts in analytics. |
+| `STORE_TIMEZONE` | backend | Optional, `Asia/Karachi` by default. Decides where a day starts in analytics, date filters and coupon expiry. |
+| `STORE_COUNTRY`, `STORE_CURRENCY`, `VITE_STORE_COUNTRY`, `VITE_STORE_CURRENCY` | both | Pakistan and PKR by default. See [Country and currency](#country-and-currency). |
 
 `VITE_*` values are public and are read at build time, so rebuild after changing them.
+
+### Country and currency
+
+For a store outside Pakistan, set the country and currency in **both** `.env` files before adding products, because prices aren't converted afterwards. A UK store:
+
+```sh
+# backend/.env
+STORE_COUNTRY=United Kingdom
+STORE_CURRENCY=GBP
+STORE_PHONE_CODE=44
+STORE_TIMEZONE=Europe/London
+SHIPPING_FLAT_RATE=4.50
+
+# frontend/.env
+VITE_STORE_COUNTRY=United Kingdom
+VITE_STORE_CURRENCY=GBP
+VITE_STORE_CITIES=London,Manchester
+VITE_STORE_COURIERS=Royal Mail,DPD
+```
+
+The build stops if the two currencies differ. Outside PKR, the free delivery threshold and bank transfer discount start at 0 (off), so set them at `/admin/settings`.
 
 ### Before going live
 
@@ -91,7 +113,7 @@ Coupons, free delivery and the free gift are all worked out from the cart total 
 ## Orders and stock
 
 - An order is accepted only at the total the customer saw. If a price or offer changed meanwhile, the checkout shows the new total and asks them to order again.
-- The bank transfer discount is set at `/admin/settings`, Rs. 100 by default. Each order keeps the discount it was placed with.
+- The bank transfer discount is set at `/admin/settings`, Rs. 100 by default (0 in other currencies). Each order keeps the discount it was placed with.
 - Cancelling an order returns its stock. Only cancelled orders can be deleted.
 - Saving a product keeps its stock as it is unless the admin typed a new number. If units were sold while the form was open, the new number is refused and the form shows the current stock.
 
@@ -100,6 +122,7 @@ Coupons, free delivery and the free gift are all worked out from the cart total 
 With `abandonedCart` on, the checkout saves the cart once the customer has typed an email address or phone number. Every 10 minutes the server emails customers whose cart has been untouched for an hour, with a link to `/recover-cart/:token` that puts the items back.
 
 - Each email address gets at most one reminder in 7 days. Carts older than 72 hours, and customers who have ordered since, get none.
+- If an email fails, it is tried again after 1 hour and then after 6 hours, three times in all, without holding up the others.
 - Every email has an unsubscribe link to `/unsubscribe/:token`. Addresses that unsubscribe are kept in the `reminderoptouts` collection and never get another reminder. The link works for as long as the cart is kept.
 - While this is on, the checkout says so next to the email field, and the privacy policy describes it.
 - Carts with only a phone number are saved but not contacted.
@@ -108,17 +131,21 @@ With `abandonedCart` on, the checkout saves the cart once the customer has typed
 
 ## Currencies
 
-Prices are stored and charged in PKR. With `multiCurrency` on, customers can view them in USD, GBP or AED, and the cart and checkout state the amount in PKR. Rates are set at `/admin/settings` and don't update by themselves. Emails, past orders and admin pages stay in PKR.
+Prices are stored and charged in the store's currency (see [Country and currency](#country-and-currency)). With `multiCurrency` on, customers can also view them in PKR, USD, GBP or AED, and the cart and checkout state the amount they will be charged. Rates are set at `/admin/settings` and don't update by themselves. Emails, past orders and admin pages stay in the store's currency.
 
 ## Analytics and order export
 
-- **Admin analytics** (`advancedAnalytics`), at `/admin/analytics`: revenue there counts every order placed in the period except cancelled ones. The dashboard's Total Revenue counts delivered orders only, so the two differ.
+- **Admin analytics** (`advancedAnalytics`), at `/admin/analytics`: revenue there counts every order placed in the period except cancelled ones. The dashboard's Delivered revenue counts delivered orders only, so the two differ.
 - **Order export** (`courierExport`): Export CSV at `/admin/orders` downloads the orders matching the current filters. COD Amount is 0 for bank transfers, so check that the transfer arrived before shipping.
-- **Meta Pixel and GA4**: page views, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Search` and `Purchase`, with values in PKR.
+- **Meta Pixel and GA4**: page views, `ViewContent`, `AddToCart`, `InitiateCheckout`, `Search` and `Purchase`, with values in the store's currency.
 
 Tracking asks first: with either ID set, a banner offers Accept and Decline, and nothing is loaded before Accept. Visitors can change their answer through Cookie choices in the footer. Expect these numbers to be lower than your order count, since visitors who decline aren't counted.
 
 The privacy policy adapts to the tracking and reminders you turn on. It is default text, so have it reviewed.
+
+## Sign-in sessions
+
+Each device has its own session, up to 10 per account, so signing in on a phone doesn't sign out a laptop. Changing or resetting the password signs out every device.
 
 ## Order tracking
 
@@ -129,6 +156,7 @@ Customers check an order at `/track-order` with its number and the email or phon
 | What | Where |
 |---|---|
 | Name, contact, social links, bank details | `VITE_*` variables, or `frontend/src/config/storeConfig.js` |
+| Country, currency, cities and couriers | `STORE_*` and `VITE_STORE_*` variables, see [Country and currency](#country-and-currency) |
 | Colors and fonts | Top of `frontend/src/index.css` |
 | Logo | `frontend/src/assets/logo.png` |
 | Policy text | `frontend/src/config/policies.js` (have it reviewed for each client) |

@@ -18,8 +18,7 @@ export const secureTokenMatch = (left, right) => {
 export const refreshTokenMatches = (token, user) => {
     const tokenHash = hashRefreshToken(token);
 
-    // Accept the old plaintext value once so existing logged-in users are not
-    // forced to log in again. New sessions always use refreshTokenHash.
+    // The oldest accounts have the token itself instead of its hash
     return secureTokenMatch(tokenHash, user.refreshTokenHash) ||
         secureTokenMatch(token, user.refreshToken);
 };

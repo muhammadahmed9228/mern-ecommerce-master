@@ -4,6 +4,7 @@ import { Resend } from "resend";
 import { createProduct, placeOrder, Product, send, toLine, useDatabase } from "./helpers.js";
 
 const { AbandonedCart } = await import("../../src/modules/abandonedCarts/abandonedCart.model.js");
+const { ReminderOptOut } = await import("../../src/modules/abandonedCarts/reminderOptOut.model.js");
 const { sendCartReminders } = await import("../../src/modules/abandonedCarts/abandonedCart.service.js");
 const { startAbandonedCartJob } = await import("../../src/jobs/abandonedCart.job.js");
 const { BundleRule } = await import("../../src/modules/bundles/bundleRule.model.js");
@@ -112,20 +113,73 @@ test("one reminder goes out after an hour, and none to a cart that is new, old, 
     assert.equal(await sendCartReminders(later(2)), 0);
 });
 
-test("a reminder that couldn't be sent is tried again", async (t) => {
-    await save([toLine(await createProduct())]);
-    t.mock.method(console, "error", () => {});
+// Emails to these addresses fail; the others are collected
+const failEmailsTo = (t, ...addresses) => {
     const savedKey = process.env.RESEND_API_KEY;
-    delete process.env.RESEND_API_KEY;
-    process.env.EMAIL_TEST_MODE = "false";
-    try {
-        assert.equal(await sendCartReminders(later(2)), 0);
-    } finally {
+    Object.assign(process.env, { EMAIL_TEST_MODE: "false", RESEND_API_KEY: "re_test" });
+    const log = t.mock.method(console, "error", () => {});
+    t.mock.method(console, "log", () => {});
+    const tried = [];
+    t.mock.method(Object.getPrototypeOf(new Resend("re_test").emails), "send", async ({ to }) => {
+        tried.push(to);
+        return addresses.includes(to) ? { data: null, error: { message: `${to} bounced` } } : { data: { id: "1" }, error: null };
+    });
+    t.after(() => {
         process.env.EMAIL_TEST_MODE = "true";
-        if (savedKey !== undefined) process.env.RESEND_API_KEY = savedKey;
-    }
+        if (savedKey === undefined) delete process.env.RESEND_API_KEY;
+        else process.env.RESEND_API_KEY = savedKey;
+    });
+    return { tried, log, recover: () => addresses.splice(0) };
+};
+
+test("a reminder that couldn't be sent is tried again an hour later", async (t) => {
+    await save([toLine(await createProduct())]);
+    const { log, recover } = failEmailsTo(t, "sam@example.com");
+    assert.equal(await sendCartReminders(later(2)), 0);
     assert.equal((await AbandonedCart.findOne()).reminderSentAt, null);
+    assert.doesNotMatch(JSON.stringify(log.mock.calls.map((call) => call.arguments)), /sam@/);
+
+    recover();
+    assert.equal(await sendCartReminders(later(2.5)), 0);
+    assert.equal(await sendCartReminders(later(3.1)), 1);
+});
+
+test("a failing address is tried three times in all, across its carts", async (t) => {
+    const line = toLine(await createProduct());
+    await save([line]);
+    await save([line], { checkoutId: "second-cart-0123456789" });
+    const { tried } = failEmailsTo(t, "sam@example.com");
+    for (let hours = 2; hours < 40; hours += 0.5) await sendCartReminders(later(hours));
+    assert.equal(tried.length, 3);
+
+    // Nor for a later cart, but a corrected address on the same cart works
+    await save([line], { checkoutId: "third-cart-0123456789" });
+    assert.equal(await sendCartReminders(later(2)), 0);
+    assert.equal(tried.length, 3);
+    await save([line], { email: "sam.lee@example.com" });
     assert.equal(await sendCartReminders(later(2)), 1);
+    assert.equal(tried[3], "sam.lee@example.com");
+});
+
+test("carts that can't be emailed don't keep others waiting", async (t) => {
+    const line = toLine(await createProduct());
+    await save([line], { checkoutId: "waiting-cart-0123456789", email: "waiting@example.com" });
+    const waiting = await AbandonedCart.findOne().lean();
+    const [reminded, optedOut] = ["reminded@example.com", "opted-out@example.com"];
+    const copy = (email, index, extra) => ({
+        ...waiting, _id: undefined, checkoutId: `copy-${email}-${index}`, recoveryToken: `${email}-${index}`, email,
+        createdAt: later(1), updatedAt: later(1), ...extra
+    });
+    await ReminderOptOut.create({ email: optedOut });
+    await AbandonedCart.insertMany([
+        copy(reminded, "sent", { reminderSentAt: new Date() }),
+        ...Array.from({ length: 100 }, (_, index) => copy(index % 2 ? reminded : optedOut, index))
+    ].map(({ _id, ...cart }) => cart), { timestamps: false });
+    const { tried } = failEmailsTo(t);
+
+    assert.equal(await sendCartReminders(later(2.1)), 0); // These 100 are newer, so they come first
+    assert.equal(await sendCartReminders(later(2.2)), 1);
+    assert.deepEqual(tried, ["waiting@example.com"]);
 });
 
 test("placing an order marks the customer's carts as recovered, by email or phone", async () => {

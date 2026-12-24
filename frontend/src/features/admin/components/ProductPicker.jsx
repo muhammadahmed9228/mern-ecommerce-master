@@ -52,7 +52,7 @@ export default function ProductPicker({ onSelect, autoFocus = true }) {
             onClick={() => onSelect(product)}
             className="flex w-full cursor-pointer items-center gap-3 px-1 py-2 text-left text-sm hover:bg-brand-secondary/25"
           >
-            <img src={product.thumbnail?.url} alt="" className="h-12 w-9 shrink-0 bg-brand-secondary/30 object-cover" />
+            <img src={product.thumbnail?.url} alt="" loading="lazy" className="h-12 w-9 shrink-0 bg-brand-secondary/30 object-cover" />
             <span className="min-w-0 flex-1 truncate">{product.name}</span>
             {!product.published && <span className="shrink-0 text-xs text-neutral-600">Draft</span>}
           </button>

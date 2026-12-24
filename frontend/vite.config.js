@@ -23,8 +23,11 @@ const storeHtml = ({ title, description }) => ({
 // https://vite.dev/config/
 export default defineConfig(async ({ mode }) => {
   // storeConfig reads process.env in Node, so load .env before importing it.
-  Object.assign(process.env, loadEnv(mode, import.meta.dirname, 'VITE_'))
+  const added = Object.entries(loadEnv(mode, import.meta.dirname, 'VITE_')).filter(([name]) => !(name in process.env))
+  Object.assign(process.env, Object.fromEntries(added))
   const { pageSeo } = await import('./src/config/seo.js')
+  // Left in place, they would override .env when the dev server reloads it
+  for (const [name] of added) delete process.env[name]
 
   return {
     plugins: [storeHtml(pageSeo.home), tailwindcss(), react()],

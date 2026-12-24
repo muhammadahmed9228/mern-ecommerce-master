@@ -1,7 +1,7 @@
 import { ApiError } from "../../utils/ApiError.js";
+import { roundMoney } from "../../utils/money.js";
 import { isObjectIdString } from "../../utils/validate.js";
 import { resolveCategoryIds } from "../categories/category.service.js";
-import { roundMoney } from "../coupons/coupon.service.js";
 import { assertFeatureEnabled } from "../settings/settings.service.js";
 import { BundleRule } from "./bundleRule.model.js";
 
@@ -63,7 +63,7 @@ export const applyBundles = async (lines) => {
             throw new ApiError(400, `Your "${rule.title}" bundle no longer matches the offer. Please remove it and build it again.`);
         }
 
-        discount += getBundleDiscount(rule, group.reduce((total, { item }) => total + item.unitPrice * item.quantity, 0));
+        discount += getBundleDiscount(rule, roundMoney(group.reduce((total, { item }) => total + item.unitPrice * item.quantity, 0)));
         for (const line of group) {
             line.rule = rule;
             line.item.bundle = { ruleId: rule._id, groupId, title: rule.title };

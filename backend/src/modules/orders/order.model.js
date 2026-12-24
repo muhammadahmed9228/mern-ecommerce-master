@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { getMarket } from "../../config/store.config.js";
 
 export const PAYMENT_METHODS = ["COD", "BANK_TRANSFER"];
 export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Shipped", "Out for Delivery", "Delivered", "Cancelled"];
@@ -47,14 +48,14 @@ const orderSchema = new Schema(
             address: { type: String, required: true },
             city: { type: String, required: true },
             postalCode: { type: String, default: "" },
-            country: { type: String, default: "Pakistan" },
+            country: { type: String, default: () => getMarket().country },
             notes: { type: String }
         },
         billingInfo: {
             address: { type: String, default: "" },
             city: { type: String, default: "" },
             postalCode: { type: String, default: "" },
-            country: { type: String, default: "Pakistan" },
+            country: { type: String, default: () => getMarket().country },
             phone: { type: String, default: "" }
         },
         shippingMethod: {

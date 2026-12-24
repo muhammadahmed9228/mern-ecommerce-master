@@ -128,7 +128,7 @@ export default function AdminCategoriesPage() {
                     <MoveButton direction="down" name={category.name} disabled={isBusy || position === category.siblings.length - 1} onClick={() => handleMove(category, 1)} />
                   </div>
                   {category.imageUrl
-                    ? <img src={category.imageUrl} alt="" className="h-14 w-14 shrink-0 bg-brand-secondary/30 object-cover" />
+                    ? <img src={category.imageUrl} alt="" loading="lazy" className="h-14 w-14 shrink-0 bg-brand-secondary/30 object-cover" />
                     : <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center bg-brand-secondary/30 font-serif text-xl text-brand-primary">{category.name[0]}</div>}
                   <div className="min-w-0">
                     <p className="truncate font-medium text-brand-dark">{category.name}</p>

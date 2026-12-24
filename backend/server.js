@@ -14,6 +14,8 @@ const startServer = async () => {
 
         // Loaded after the check, because some modules read their keys on import
         const { app } = await import("./src/app.js");
+        const { fillFinalPrices } = await import("./src/modules/products/product.model.js");
+        await fillFinalPrices();
         const { startAbandonedCartJob } = await import("./src/jobs/abandonedCart.job.js");
 
         const server = app.listen(PORT, (error) => {

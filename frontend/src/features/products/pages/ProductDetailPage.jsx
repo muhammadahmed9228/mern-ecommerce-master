@@ -6,15 +6,17 @@ import { getProductByIdApi, getProductsApi } from "../api/productsApi";
 import { useDispatch } from "react-redux";
 import { addToCart, closeCart } from "../../cart/cartSlice";
 import useCurrency from "../../currency/hooks/useCurrency";
+import ImageViewer from "../components/ImageViewer";
 import ProductCard from "../components/ProductCard";
 import RecentlyViewed from "../components/RecentlyViewed";
+import SizeChartDialog from "../components/SizeChartDialog";
 import { recordRecentlyViewed, removeRecentlyViewed } from "../recentlyViewed";
 import ProductReviews from "../../reviews/components/ProductReviews";
 import StockAlertForm from "../../stockAlerts/components/StockAlertForm";
 import useFeature from "../../settings/hooks/useFeature";
 import WishlistButton from "../../wishlist/components/WishlistButton";
 import SEO from "../../../components/SEO";
-import { getProductSeo } from "../../../config/seo";
+import { getProductJsonLd, getProductSeo } from "../../../config/seo";
 import { storeConfig } from "../../../config/storeConfig";
 import { trackViewContent } from "../../../utils/analytics";
 import { calculateItemPrice } from "../../cart/cartPricing";
@@ -42,7 +44,6 @@ export default function ProductDetailPage() {
   const [isZoomVisible, setIsZoomVisible] = useState(false);
   const [zoomPosition, setZoomPosition] = useState({ x: 50, y: 50 });
   const [isImageViewerOpen, setIsImageViewerOpen] = useState(false);
-  const [imageViewerScale, setImageViewerScale] = useState(1);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [isDisclaimerExpanded, setIsDisclaimerExpanded] = useState(false);
   const touchStartX = useRef(null);
@@ -146,10 +147,7 @@ export default function ProductDetailPage() {
 
     // --- NEW: Pricing Logic (Surcharge applied only if custom size selected) ---
     const customSurcharge = isCustomSizeSelected ? (product.customSizing?.surcharge || 0) : 0;
-    const currentBasePrice = product.basePrice + customSurcharge;
-    const finalPrice = product.discount
-      ? currentBasePrice - currentBasePrice * (product.discount / 100)
-      : currentBasePrice;
+    const finalPrice = calculateItemPrice({ ...product, priceVariation: customSurcharge });
 
     const cartPayload = {
       productId: product._id,
@@ -187,9 +185,7 @@ export default function ProductDetailPage() {
   // --- NEW: Pricing Logic for Display ---
   const customSurcharge = isCustomSizeSelected ? (product.customSizing?.surcharge || 0) : 0;
   const currentBasePrice = product.basePrice + customSurcharge;
-  const finalPrice = product.discount
-    ? currentBasePrice - currentBasePrice * (product.discount / 100)
-    : currentBasePrice;
+  const finalPrice = calculateItemPrice({ ...product, priceVariation: customSurcharge });
 
   const showStockAlert = stockAlertsEnabled && !isCustomSizeSelected && selectedSize?.stock < 1;
 
@@ -247,74 +243,15 @@ export default function ProductDetailPage() {
         canonicalPath={`/products/${id}`}
         image={product.thumbnail?.url}
         type="product"
+        jsonLd={getProductJsonLd(product)}
       />
 
-      {/* NEW: Size Chart Modal */}
       {showSizeChart && product.sizeChartImage?.url && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4">
-          <div className="relative max-h-[calc(100vh-2rem)] w-full max-w-3xl overflow-auto border border-brand-secondary bg-brand-background p-2 shadow-2xl">
-            <button
-              type="button"
-              onClick={() => setShowSizeChart(false)}
-              aria-label="Close size chart"
-              className="absolute right-3 top-3 z-10 flex items-center justify-center text-4xl text-black drop-shadow-[0_0_8px_rgba(255,255,255,1)] hover:scale-110 transition-transform bg-transparent border-none"
-            >
-              &times;
-            </button>
-            <img src={product.sizeChartImage.url} alt="Size Chart" className="mx-auto h-auto max-h-[calc(100vh-3rem)] w-full rounded object-contain" />
-          </div>
-        </div>
+        <SizeChartDialog image={product.sizeChartImage} onClose={() => setShowSizeChart(false)} />
       )}
 
       {isImageViewerOpen && activeImage && (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center bg-brand-dark/90 p-3 sm:p-6">
-          <button
-            type="button"
-            onClick={() => {
-              setIsImageViewerOpen(false);
-              setImageViewerScale(1);
-            }}
-            aria-label="Close enlarged product image"
-            className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-brand-background text-xl text-brand-dark transition hover:bg-brand-primary hover:text-white"
-          >
-            &times;
-          </button>
-          <div className="flex h-full w-full flex-col items-center justify-center gap-4 overflow-hidden">
-            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
-              <img
-                src={activeImage}
-                alt={`${product.name} enlarged`}
-                className="max-h-full max-w-full object-contain transition-transform duration-200"
-                style={{ transform: `scale(${imageViewerScale})` }}
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setImageViewerScale((scale) => Math.max(1, scale - 0.25))}
-                aria-label="Zoom out"
-                className="h-9 w-9 rounded-full bg-brand-background text-lg text-brand-dark transition hover:bg-brand-primary hover:text-white"
-              >
-                -
-              </button>
-              <button
-                type="button"
-                onClick={() => setImageViewerScale((scale) => Math.min(3, scale + 0.25))}
-                aria-label="Zoom in"
-                className="h-9 w-9 rounded-full bg-brand-background text-lg text-brand-dark transition hover:bg-brand-primary hover:text-white"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => setImageViewerScale(1)}
-                className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-background underline underline-offset-4"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-        </div>
+        <ImageViewer src={activeImage} productName={product.name} onClose={() => setIsImageViewerOpen(false)} />
       )}
 
       <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 overflow-hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 md:mb-6">
@@ -393,10 +330,13 @@ export default function ProductDetailPage() {
             {galleryImages.map((img, idx) => (
               <button
                 key={idx}
+                type="button"
+                aria-label={`Show image ${idx + 1} of ${galleryImages.length}`}
+                aria-pressed={activeImage === img.url}
                 onClick={() => setActiveImage(img.url)}
                 className={`h-24 w-20 shrink-0 border-2 ${activeImage === img.url ? "border-brand-primary" : "border-transparent"}`}
               >
-                <img src={img.url} className="w-full h-full object-cover" alt="thumbnail view" />
+                <img src={img.url} className="w-full h-full object-cover" alt="" loading="lazy" />
               </button>
             ))}
           </div>
@@ -437,10 +377,13 @@ export default function ProductDetailPage() {
           {product.variants && product.variants.length > 0 && (
             <div>
               <h3 className="mb-3 text-sm font-medium text-brand-dark">Color: <span className="text-neutral-500">{selectedVariant?.colorName}</span></h3>
-              <div className="flex gap-3 mb-2">
+              <div role="group" aria-label="Color" className="flex gap-3 mb-2">
                 {product.variants.map((variant) => (
                   <button
                     key={variant._id}
+                    type="button"
+                    aria-label={variant.colorName}
+                    aria-pressed={selectedVariant?._id === variant._id}
                     onClick={() => handleVariantChange(variant)}
                     className={`h-10 w-10 rounded-full border-2 outline-offset-2 transition-transform focus:outline-brand-primary ${selectedVariant?._id === variant._id ? "scale-110 border-brand-primary" : "border-transparent"}`}
                     style={{ backgroundColor: variant.colorCode }}
@@ -457,7 +400,7 @@ export default function ProductDetailPage() {
               <h3 className="text-sm font-medium text-brand-dark">Size</h3>
               <div className="flex items-center gap-4">
                 {product.sizeChartImage?.url && (
-                  <button onClick={() => setShowSizeChart(true)} className="text-xs font-bold text-brand-primary underline hover:text-brand-dark">
+                  <button type="button" onClick={() => setShowSizeChart(true)} className="text-xs font-bold text-brand-primary underline hover:text-brand-dark">
                     View Size Chart
                   </button>
                 )}
@@ -467,13 +410,15 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-3">
+            <div role="group" aria-label="Size" className="flex flex-wrap gap-3">
               {/* Render Standard Sizes */}
               {selectedVariant?.sizes?.map((size) => {
                 const isOutOfStock = size.stock < 1;
                 return (
                   <button
                     key={size._id}
+                    type="button"
+                    aria-pressed={!isCustomSizeSelected && selectedSize?._id === size._id}
                     disabled={isOutOfStock && !stockAlertsEnabled}
                     aria-label={isOutOfStock ? `${size.size}, sold out` : undefined}
                     onClick={() => {
@@ -494,6 +439,8 @@ export default function ProductDetailPage() {
               {/* NEW: Render CUSTOM Button if enabled by admin */}
               {product.customSizing?.enabled && (
                 <button
+                  type="button"
+                  aria-pressed={isCustomSizeSelected}
                   onClick={() => setIsCustomSizeSelected(true)}
                   className={`px-4 py-2 border rounded-md text-sm font-bold transition tracking-wider
                     ${isCustomSizeSelected ? "border-brand-primary bg-brand-primary text-white shadow-md" : "border-brand-secondary bg-brand-secondary/30 text-brand-primary hover:border-brand-primary"}
@@ -521,8 +468,9 @@ export default function ProductDetailPage() {
                 <div className="grid grid-cols-2 gap-4">
                   {product.customSizing.requiredMeasurements.map(field => (
                     <div key={field}>
-                      <label className="mb-1 block text-xs font-medium text-brand-dark">{field} *</label>
+                      <label htmlFor={`measurement-${field}`} className="mb-1 block text-xs font-medium text-brand-dark">{field} *</label>
                       <input
+                        id={`measurement-${field}`}
                         type="text"
                         required
                         placeholder="e.g. 36"
@@ -550,13 +498,17 @@ export default function ProductDetailPage() {
           {!showStockAlert && <div className="flex gap-4 border-t border-brand-secondary pt-4">
             <div className="flex items-center border border-brand-secondary bg-white">
               <button
+                type="button"
+                aria-label="Decrease quantity"
                 onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                 className="px-4 py-3 transition hover:bg-brand-background"
               >
                 -
               </button>
-              <span className="px-4 py-3 font-medium w-8 text-center">{quantity}</span>
+              <span aria-live="polite" className="px-4 py-3 font-medium w-8 text-center">{quantity}</span>
               <button
+                type="button"
+                aria-label="Increase quantity"
                 onClick={() => setQuantity((q) => isCustomSizeSelected ? q + 1 : Math.min(selectedSize?.stock || 1, q + 1))}
                 className="px-4 py-3 transition hover:bg-brand-background"
               >
@@ -601,11 +553,13 @@ export default function ProductDetailPage() {
           {/* NEW: Disclaimer */}
           <div className="mt-6 border-t border-brand-secondary pt-4">
             <button
+              type="button"
+              aria-expanded={isDisclaimerExpanded}
               onClick={() => setIsDisclaimerExpanded(!isDisclaimerExpanded)}
               className="flex w-full items-center justify-between py-2 text-sm font-semibold text-brand-dark hover:text-brand-primary"
             >
               <span>Disclaimer</span>
-              <span className="text-lg leading-none">{isDisclaimerExpanded ? "−" : "+"}</span>
+              <span aria-hidden="true" className="text-lg leading-none">{isDisclaimerExpanded ? "−" : "+"}</span>
             </button>
             {isDisclaimerExpanded && (
               <p className="mt-2 text-xs leading-relaxed text-neutral-600 animate-fade-in">

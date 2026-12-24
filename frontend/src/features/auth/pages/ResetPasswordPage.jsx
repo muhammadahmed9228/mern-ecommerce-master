@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { useDispatch } from "react-redux";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { toast } from "react-toastify";
 import PasswordInput from "../../../components/PasswordInput";
 import { storeConfig } from "../../../config/storeConfig";
 import { resetPasswordApi } from "../api/authApi";
+import { logoutSuccess } from "../authSlice";
 import AuthCard from "../components/AuthCard";
 
 const MIN_LENGTH = 8; // Same as MIN_PASSWORD_LENGTH on the backend
@@ -12,6 +13,7 @@ const MIN_LENGTH = 8; // Same as MIN_PASSWORD_LENGTH on the backend
 export default function ResetPasswordPage() {
   const { token } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const [passwords, setPasswords] = useState({ password: "", confirmation: "" });
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -30,7 +32,7 @@ export default function ResetPasswordPage() {
     setSubmitting(true);
     try {
       await resetPasswordApi(token, passwords.password);
-      toast.success("Your password was changed. Please sign in.");
+      dispatch(logoutSuccess({ notice: { message: "Your password was changed. Please sign in with your new password." } }));
       navigate("/login", { replace: true });
     } catch (failure) {
       setError(failure.statusCode === 400

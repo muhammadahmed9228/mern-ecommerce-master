@@ -1,4 +1,4 @@
-import { calculateItemPrice, getBundleDiscount } from "../cart/cartPricing.js";
+import { calculateItemPrice, getBundleDiscount, roundMoney } from "../cart/cartPricing.js";
 
 // Every size a customer can pick for a product
 export const getOptions = (product) =>
@@ -23,7 +23,7 @@ export const describeOffer = ({ minItems, discountType, discountValue }, formatP
 // `picks` holds one { product, option } per unit. A fixed price covers an exact
 // number of items; a percentage allows more.
 export const getProgress = (bundle, picks, maxItems) => {
-  const total = picks.reduce((sum, { product }) => sum + calculateItemPrice(product), 0);
+  const total = roundMoney(picks.reduce((sum, { product }) => sum + calculateItemPrice(product), 0));
   const missing = Math.max(0, bundle.minItems - picks.length);
   const discount = missing ? 0 : getBundleDiscount(bundle, total);
   return {

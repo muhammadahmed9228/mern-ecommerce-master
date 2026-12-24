@@ -1,10 +1,16 @@
 import { useState, useEffect } from "react";
 import { getAdminCollectionsApi } from "../api/adminApi";
 
+// Give it a `key` that changes with `initialData`, which is only read once
 export default function HomeSectionForm({ onSubmit, onCancel, isSubmitting, initialData = null }) {
   const [collections, setCollections] = useState([]);
   const [formData, setFormData] = useState({
-    title: "", subtitle: "", criteria: "newest", collectionRef: "", displayOrder: 0, enabled: true
+    title: initialData?.title || "",
+    subtitle: initialData?.subtitle || "",
+    criteria: initialData?.criteria || "newest",
+    collectionRef: initialData?.collectionRef?._id || initialData?.collectionRef || "",
+    displayOrder: initialData?.displayOrder || 0,
+    enabled: initialData?.enabled ?? true,
   });
 
   useEffect(() => {
@@ -12,18 +18,7 @@ export default function HomeSectionForm({ onSubmit, onCancel, isSubmitting, init
     getAdminCollectionsApi({ limit: 100 })
     .then(res => setCollections(res.data.collections || res.data))
     .catch(console.error);
-
-    if (initialData) {
-      setFormData({
-        title: initialData.title || "",
-        subtitle: initialData.subtitle || "",
-        criteria: initialData.criteria || "newest",
-        collectionRef: initialData.collectionRef?._id || initialData.collectionRef || "",
-        displayOrder: initialData.displayOrder || 0,
-        enabled: initialData.enabled ?? true
-      });
-    }
-  }, [initialData]);
+  }, []);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

@@ -1,5 +1,7 @@
 import { storeConfig } from "./storeConfig.js";
 import { pageSeo } from "./seo.js";
+import { formatDeliveryTime } from "../utils/deliveryTime.js";
+import { formatPrice } from "../utils/formatPrice.js";
 
 // Default policy text. Have it reviewed for each client before launch.
 // Inline markup: **bold**, and {contact} for the store's email/WhatsApp details.
@@ -65,7 +67,7 @@ export const getPrivacyPolicy = ({ trackingServices = [], cartReminders = false 
         heading: "Information Sharing & Third Parties",
         body: [`${name} does not sell or rent your personal data. We share it only with partners who need it to provide our service:`],
         list: [
-          `**Logistics & Couriers:** Delivery address and contact number are provided to our trusted courier partners (e.g., ${market.couriers.join(", ")}) solely for fulfillment.`,
+          `**Logistics & Couriers:** Delivery address and contact number are provided to our trusted courier partners${market.couriers.length ? ` (e.g., ${market.couriers.join(", ")})` : ""} solely for fulfillment.`,
           "**Service Providers:** The companies that host our website, database and images, and send our emails.",
           "**Security & Sign-In:** Cloudflare checks that forms are submitted by people. If you choose to sign in with Google, Google confirms your name and email address to us.",
           ...(hasTracking ? [`**Analytics & Advertising:** ${services}, only if you accept tracking.`] : []),
@@ -82,6 +84,59 @@ export const getPrivacyPolicy = ({ trackingServices = [], cartReminders = false 
     ],
   };
 };
+
+const getShippingRates = (shipping, freeShippingThreshold) => {
+  if (!shipping) return "The checkout shows the delivery charge before you place your order.";
+  if (shipping.cost === 0) return "Delivery is free on every order.";
+  const rate = `Delivery costs **${formatPrice(shipping.cost)}** per order.`;
+  return freeShippingThreshold > 0
+    ? `${rate} It is free once your cart reaches **${formatPrice(freeShippingThreshold)}**.`
+    : rate;
+};
+
+// Describes the store's own settings: `shipping` is its delivery option from the
+// API, or null while that isn't known.
+export const getShippingPolicy = ({ shipping = null, freeShippingThreshold = 0 } = {}) => ({
+  path: "/shipping-policy",
+  seo: pageSeo.shipping,
+  eyebrow: "Delivery & Logistics",
+  title: "Shipping Policy",
+  sections: [
+    {
+      heading: "Processing & Handling Times",
+      body: ["Every order is carefully inspected and packaged prior to dispatch:"],
+      list: [
+        "**Standard In-Stock Items:** Packed and handed to the courier once the order is confirmed.",
+        "**Custom Sizing & Made-to-Order Items:** Require 5 to 7 business days for production and quality finishing before dispatch.",
+      ],
+    },
+    {
+      heading: `Delivery Time (${market.country})`,
+      body: [
+        `We deliver across ${market.country}${market.majorCities.length ? `, including ${market.majorCities.join(", ")}` : ""}.`,
+        shipping
+          ? `Orders usually arrive within **${formatDeliveryTime(shipping)}** of being confirmed. Custom-sized and made-to-order items take longer, as described above.`
+          : "The checkout shows the estimated delivery time before you place your order.",
+      ],
+    },
+    {
+      heading: "Shipping Rates",
+      body: [getShippingRates(shipping, freeShippingThreshold)],
+    },
+    {
+      heading: "Cash on Delivery (COD) & Verification",
+      body: ["For Cash on Delivery (COD) orders, our customer experience team may contact you via phone or WhatsApp for address and order verification before fulfillment is initiated."],
+    },
+    {
+      heading: "Tracking Your Shipment",
+      body: ["Once your parcel is handed over to our courier partner, a tracking number and link will be shared via email and SMS/WhatsApp so you can monitor your shipment's journey in real-time."],
+    },
+    {
+      heading: "Inquiries & Address Amendments",
+      body: ["If you need to change your shipping address or have urgent delivery requirements, please contact us immediately at {contact}."],
+    },
+  ],
+});
 
 export const policies = {
   disclaimer: {
@@ -158,47 +213,6 @@ export const policies = {
       {
         heading: "Initiating a Return",
         body: ["To begin a return or exchange, please have your Order ID ready and reach out to us at {contact}."],
-      },
-    ],
-  },
-
-  shipping: {
-    path: "/shipping-policy",
-    seo: pageSeo.shipping,
-    eyebrow: "Delivery & Logistics",
-    title: "Shipping Policy",
-    sections: [
-      {
-        heading: "Processing & Handling Times",
-        body: ["Every order is carefully inspected and packaged prior to dispatch:"],
-        list: [
-          "**Standard In-Stock Items:** Dispatched within 1 to 2 business days.",
-          "**Custom Sizing & Made-to-Order Items:** Require 5 to 7 business days for production and quality finishing before dispatch.",
-        ],
-      },
-      {
-        heading: `Domestic Delivery Timeframes (${market.country})`,
-        body: [`We deliver nationwide across all major cities and remote destinations in ${market.country}:`],
-        list: [
-          `**Major Metropolitan Areas (${market.majorCities.join(", ")}):** 2 to 4 business days.`,
-          "**Other Cities & Regional Towns:** 3 to 6 business days.",
-        ],
-      },
-      {
-        heading: "Shipping Rates",
-        body: ["Standard shipping rates are calculated at checkout based on destination and order weight. We periodically offer complimentary free shipping promotions on qualifying cart totals."],
-      },
-      {
-        heading: "Cash on Delivery (COD) & Verification",
-        body: ["For Cash on Delivery (COD) orders, our customer experience team may contact you via phone or WhatsApp for address and order verification before fulfillment is initiated."],
-      },
-      {
-        heading: "Tracking Your Shipment",
-        body: ["Once your parcel is handed over to our courier partner, a tracking number and link will be shared via email and SMS/WhatsApp so you can monitor your shipment's journey in real-time."],
-      },
-      {
-        heading: "Inquiries & Address Amendments",
-        body: ["If you need to change your shipping address or have urgent delivery requirements, please contact us immediately at {contact}."],
       },
     ],
   },

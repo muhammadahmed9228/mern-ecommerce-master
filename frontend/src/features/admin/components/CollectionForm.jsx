@@ -1,14 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import ImageUploader from "./ImageUploader";
 
-export default function CollectionForm({ onSubmit, onCancel, isSubmitting, initialData = null }) {
-  const [formData, setFormData] = useState({
-    name: "", slug: "", description: "", displayOrder: 0, enabled: true, image: null
-  });
+const EMPTY = { name: "", slug: "", description: "", displayOrder: 0, enabled: true, image: null };
 
-  useEffect(() => {
-    if (initialData) setFormData({ ...initialData });
-  }, [initialData]);
+// Give it a `key` that changes with `initialData`, which is only read once
+export default function CollectionForm({ onSubmit, onCancel, isSubmitting, initialData = null }) {
+  const [formData, setFormData] = useState({ ...EMPTY, ...initialData });
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

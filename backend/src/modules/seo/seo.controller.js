@@ -2,6 +2,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { Collection } from "../collections/collection.model.js";
 import { getActiveCategories } from "../categories/category.service.js";
 import { Product } from "../products/product.model.js";
+import { isFeatureEnabled } from "../settings/settings.service.js";
 import { getPublicSiteUrl } from "../../config/store.config.js";
 
 const STATIC_PUBLIC_PATHS = [
@@ -27,8 +28,9 @@ const makeUrlEntry = (path, lastmod) => {
     return `<url><loc>${escapeXml(`${getPublicSiteUrl()}${path}`)}</loc>${lastmodTag}</url>`;
 };
 
-export const buildSitemapXml = ({ products = [], collections = [], categories = [] } = {}) => {
-    const staticEntries = STATIC_PUBLIC_PATHS.map((path) => makeUrlEntry(path));
+// The bundle page only exists while that feature is on
+export const buildSitemapXml = ({ products = [], collections = [], categories = [], hasBundles = false } = {}) => {
+    const staticEntries = [...STATIC_PUBLIC_PATHS, ...(hasBundles ? ["/bundles"] : [])].map((path) => makeUrlEntry(path));
     const collectionEntries = collections
         .filter((collection) => collection?.slug)
         .map((collection) => makeUrlEntry(`/collections/${encodeURIComponent(collection.slug)}`, collection.updatedAt));
@@ -50,7 +52,7 @@ export const buildSitemapXml = ({ products = [], collections = [], categories = 
 };
 
 export const getSitemap = asyncHandler(async (req, res) => {
-    const [products, collections, categories] = await Promise.all([
+    const [products, collections, categories, hasBundles] = await Promise.all([
         Product.find({ published: true, isDeleted: { $ne: true } })
             .select("_id updatedAt")
             .lean(),
@@ -58,13 +60,14 @@ export const getSitemap = asyncHandler(async (req, res) => {
             .select("slug updatedAt")
             .lean(),
         getActiveCategories(),
+        isFeatureEnabled("bundleBuilder"),
     ]);
 
     res
         .status(200)
         .type("application/xml")
         .set("Cache-Control", "public, max-age=300")
-        .send(buildSitemapXml({ products, collections, categories }));
+        .send(buildSitemapXml({ products, collections, categories, hasBundles }));
 });
 
 export const getRobots = (req, res) => {

@@ -35,7 +35,7 @@ export default function BundleBar({ bundle, picks, maxItems, onRemove, onAddToCa
           {picks.map(({ key, product, option }) => (
             <li key={key} className="shrink-0">
               <button type="button" onClick={() => onRemove(key)} aria-label={`Remove ${product.name} from bundle`} title={`Remove ${product.name}`} className="group relative block h-16 w-12 cursor-pointer">
-                <img src={option.image} alt="" className="h-full w-full object-cover" />
+                <img src={option.image} alt="" loading="lazy" className="h-full w-full object-cover" />
                 <span className="absolute right-0 top-0 flex h-5 w-5 items-center justify-center bg-brand-dark text-white transition-colors group-hover:bg-red-800">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-3 w-3" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
                 </span>

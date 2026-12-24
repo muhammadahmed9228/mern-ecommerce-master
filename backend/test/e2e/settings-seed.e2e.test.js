@@ -114,6 +114,15 @@ test("currency rates have defaults, are public, and only take valid changes", as
     assert.deepEqual(updated.body.data.currencyRates, { ...defaults, USD: 0.004 });
     assert.equal((await request(app).get("/api/v1/settings")).body.data.currencyRates.USD, 0.004);
 
+    // Rates saved for rupees mean nothing once prices are in another currency
+    process.env.STORE_CURRENCY = "USD";
+    try {
+        const { currency, currencyRates } = (await request(app).get("/api/v1/settings")).body.data;
+        assert.deepEqual([currency, currencyRates.USD, currencyRates.PKR], ["USD", 1, 277.778]);
+    } finally {
+        delete process.env.STORE_CURRENCY;
+    }
+
     for (const currencyRates of [{ EUR: 1 }, { USD: 0 }, { USD: -1 }, { USD: "0.004" }, { USD: null }, { PKR: 2 }, [], "x"]) {
         assert.equal((await patchSettings({ currencyRates }, admin)).status, 400, JSON.stringify(currencyRates));
     }

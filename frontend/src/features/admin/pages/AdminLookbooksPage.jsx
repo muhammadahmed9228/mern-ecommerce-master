@@ -88,7 +88,7 @@ function LookbooksManager() {
         <ul className="divide-y divide-neutral-200 rounded-lg border border-brand-secondary bg-white">
           {lookbooks.map((lookbook) => (
             <li key={lookbook._id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
-              <img src={lookbook.imageUrl} alt="" className="h-20 w-28 shrink-0 bg-brand-secondary/30 object-cover" />
+              <img src={lookbook.imageUrl} alt="" loading="lazy" className="h-20 w-28 shrink-0 bg-brand-secondary/30 object-cover" />
               <div className="min-w-0 flex-1 basis-40">
                 <p className="truncate font-medium text-brand-dark">{lookbook.title}</p>
                 <p className="mt-1 text-sm text-neutral-600">

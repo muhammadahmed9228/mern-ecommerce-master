@@ -127,6 +127,9 @@ app.use(`${API_PREFIX}/reviews`, reviewRouter);
 app.use(`${API_PREFIX}/stock-alerts`, stockAlertRouter);
 app.use(`${API_PREFIX}/abandoned-carts`, abandonedCartRouter);
 
+// Unknown API addresses answer in JSON, like every other error
+app.use("/api", (req, res, next) => next(new ApiError(404, "This API endpoint does not exist")));
+
 // Global Error Handler
 app.use(errorHandler);
 

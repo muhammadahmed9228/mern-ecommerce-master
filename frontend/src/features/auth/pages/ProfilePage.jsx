@@ -1,116 +1,9 @@
-// import { useState } from "react";
-// import { useSelector, useDispatch } from "react-redux";
-// import { toast } from "react-toastify";
-// import { updateProfileApi, changePasswordApi } from "../api/authApi";
-// import { setCredentials } from "../authSlice";
-
-// export default function ProfilePage() {
-//   const { user } = useSelector((state) => state.auth);
-//   const dispatch = useDispatch();
-
-//   const [profileData, setProfileData] = useState({ name: user?.name || "", phone: user?.phone || "" });
-//   const [passwordData, setPasswordData] = useState({ oldPassword: "", newPassword: "" });
-
-//   const handleProfileSubmit = async (e) => {
-//     e.preventDefault();
-//     try {
-//       const response = await updateProfileApi(profileData);
-//       dispatch(setCredentials(response.data));
-//       toast.success("Profile updated successfully!");
-//     } catch (error) {
-//       toast.error(error.message || "Failed to update profile");
-//     }
-//   };
-
-//   const handlePasswordSubmit = async (e) => {
-//     e.preventDefault();
-//     try {
-//       await changePasswordApi(passwordData);
-//       toast.success("Password changed successfully!");
-//       setPasswordData({ oldPassword: "", newPassword: "" });
-//     } catch (error) {
-//       toast.error(error.message || "Failed to change password");
-//     }
-//   };
-
-//   return (
-//     <div className="max-w-2xl mx-auto py-8 space-y-8">
-//       <h2 className="text-3xl font-serif font-bold">My Account</h2>
-
-//       {/* Account Info Card */}
-//       <div className="bg-white p-6 rounded-lg border border-neutral-200 space-y-4">
-//         <h3 className="text-lg font-semibold border-b pb-2">Profile Details</h3>
-//         <form onSubmit={handleProfileSubmit} className="space-y-4">
-//           <div>
-//             <label className="block text-sm font-medium mb-1">Full Name</label>
-//             <input
-//               type="text"
-//               value={profileData.name}
-//               onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
-//               className="w-full px-3 py-2 border border-neutral-300 rounded-md"
-//               required
-//             />
-//           </div>
-//           <div>
-//             <label className="block text-sm font-medium mb-1">Phone Number</label>
-//             <input
-//               type="text"
-//               value={profileData.phone}
-//               onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
-//               className="w-full px-3 py-2 border border-neutral-300 rounded-md"
-//             />
-//           </div>
-//           <button
-//             type="submit"
-//             className="bg-neutral-900 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-neutral-800"
-//           >
-//             Update Profile
-//           </button>
-//         </form>
-//       </div>
-
-//       {/* Change Password Card */}
-//       <div className="bg-white p-6 rounded-lg border border-neutral-200 space-y-4">
-//         <h3 className="text-lg font-semibold border-b pb-2">Change Password</h3>
-//         <form onSubmit={handlePasswordSubmit} className="space-y-4">
-//           <div>
-//             <label className="block text-sm font-medium mb-1">Current Password</label>
-//             <input
-//               type="password"
-//               value={passwordData.oldPassword}
-//               onChange={(e) => setPasswordData({ ...passwordData, oldPassword: e.target.value })}
-//               className="w-full px-3 py-2 border border-neutral-300 rounded-md"
-//               required
-//             />
-//           </div>
-//           <div>
-//             <label className="block text-sm font-medium mb-1">New Password</label>
-//             <input
-//               type="password"
-//               value={passwordData.newPassword}
-//               onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
-//               className="w-full px-3 py-2 border border-neutral-300 rounded-md"
-//               required
-//             />
-//           </div>
-//           <button
-//             type="submit"
-//             className="bg-neutral-900 text-white px-4 py-2 rounded-md text-sm font-medium hover:bg-neutral-800"
-//           >
-//             Change Password
-//           </button>
-//         </form>
-//       </div>
-//     </div>
-//   );
-// }
-
 import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { toast } from "react-toastify";
 import { updateProfileApi, changePasswordApi } from "../api/authApi";
 import { getMyOrdersApi } from "../../orders/api/ordersApi";
-import { setCredentials } from "../authSlice";
+import { logoutSuccess, setCredentials } from "../authSlice";
 import PasswordInput from "../../../components/PasswordInput";
 import Pagination from "../../admin/components/Pagination";
 import SEO from "../../../components/SEO";
@@ -168,8 +61,13 @@ export default function ProfilePage() {
     e.preventDefault();
     try {
       await changePasswordApi(passwordData);
-      toast.success("Password changed successfully!");
-      setPasswordData({ oldPassword: "", newPassword: "" });
+      // The server ends every session, so ProtectedRoute leads to the sign-in page
+      dispatch(logoutSuccess({
+        notice: {
+          message: "Your password was changed, and you were signed out on all devices. Please sign in with your new password.",
+          isAdmin: user?.role === "admin",
+        },
+      }));
     } catch (error) {
       toast.error(error.message || "Failed to change password");
     }
@@ -211,9 +109,11 @@ export default function ProfilePage() {
             <h3 className="text-lg font-semibold border-b pb-2">Profile Details</h3>
             <form onSubmit={handleProfileSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Full Name</label>
+                <label htmlFor="profile-name" className="block text-sm font-medium mb-1">Full Name</label>
                 <input
+                  id="profile-name"
                   type="text"
+                  autoComplete="name"
                   value={profileData.name}
                   onChange={(e) => setProfileData({ ...profileData, name: e.target.value })}
                   className="w-full px-3 py-2 border border-neutral-300 rounded-md"
@@ -221,9 +121,11 @@ export default function ProfilePage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">Phone Number</label>
+                <label htmlFor="profile-phone" className="block text-sm font-medium mb-1">Phone Number</label>
                 <input
-                  type="text"
+                  id="profile-phone"
+                  type="tel"
+                  autoComplete="tel"
                   value={profileData.phone}
                   onChange={(e) => setProfileData({ ...profileData, phone: e.target.value })}
                   className="w-full px-3 py-2 border border-neutral-300 rounded-md"
@@ -243,8 +145,10 @@ export default function ProfilePage() {
             <h3 className="text-lg font-semibold border-b pb-2">Change Password</h3>
             <form onSubmit={handlePasswordSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Current Password</label>
+                <label htmlFor="current-password" className="block text-sm font-medium mb-1">Current Password</label>
                 <PasswordInput
+                  id="current-password"
+                  autoComplete="current-password"
                   name="oldPassword"
                   value={passwordData.oldPassword}
                   onChange={(e) => setPasswordData({ ...passwordData, oldPassword: e.target.value })}
@@ -253,8 +157,10 @@ export default function ProfilePage() {
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">New Password</label>
+                <label htmlFor="new-password" className="block text-sm font-medium mb-1">New Password</label>
                 <PasswordInput
+                  id="new-password"
+                  autoComplete="new-password"
                   name="newPassword"
                   value={passwordData.newPassword}
                   onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
@@ -304,7 +210,7 @@ export default function ProfilePage() {
                 <div className="space-y-4">
                   {order.items.map((item) => (
                     <div key={item._id} className="flex gap-4 items-center">
-                      <img src={item.image} alt={item.name} className="w-16 h-20 object-cover rounded border border-neutral-200" />
+                      <img src={item.image} alt={item.name} loading="lazy" className="w-16 h-20 object-cover rounded border border-neutral-200" />
                       <div className="flex-1">
                         <p className="text-sm font-bold text-neutral-900">{item.name}</p>
                         <p className="text-xs text-neutral-500 mt-0.5">{item.color} | Size: {item.size}</p>

@@ -16,15 +16,32 @@ import { setSettings } from "../../settings/settingsSlice";
 import useTurnstile from "../../../hooks/useTurnstile";
 import { storeConfig } from "../../../config/storeConfig";
 import { toTrackedItems, trackInitiateCheckout } from "../../../utils/analytics";
+import { formatDeliveryTime } from "../../../utils/deliveryTime";
 import { clearCheckoutId } from "../../abandonedCart/checkoutId";
 import useSaveAbandonedCart from "../../abandonedCart/hooks/useSaveAbandonedCart";
 import ChargeNote from "../../currency/components/ChargeNote";
 import useCurrency from "../../currency/hooks/useCurrency";
 import { getCheckoutTotal, getCouponDiscount } from "../checkoutTotals";
+import AddressFields from "../components/AddressFields";
+import CheckoutField from "../components/CheckoutField";
 import CouponLine from "../components/CouponLine";
 import { toOrderItems } from "../orderItems";
 
 const { bankTransfer, market } = storeConfig;
+
+const DELIVERY_FIELDS = {
+  country: "country",
+  firstName: "name",
+  lastName: "lastName",
+  address: "address",
+  apartment: "apartment",
+  city: "city",
+  postalCode: "postalCode",
+  phone: "phone",
+};
+const BILLING_FIELDS = Object.fromEntries(Object.keys(DELIVERY_FIELDS).map((field) => [field, `billingAddress.${field}`]));
+
+const createIdempotencyKey = () => window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
 export default function CheckoutPage() {
   const { items, coupon: savedCoupon } = useSelector((state) => state.cart);
@@ -67,6 +84,7 @@ export default function CheckoutPage() {
     notes: "",
     termsAccepted: false,
   });
+  const [prefilledUser, setPrefilledUser] = useState(null);
   const [couponInput, setCouponInput] = useState("");
   const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
   const [isMobileSummaryExpanded, setIsMobileSummaryExpanded] = useState(false);
@@ -109,17 +127,16 @@ export default function CheckoutPage() {
     }
   }, []);
 
-  // Pre-fill customer data if logged in
-  useEffect(() => {
-    if (user) {
-      setFormData((prev) => ({
-        ...prev,
-        name: user.name || "",
-        email: user.email || "",
-        phone: user.phone || "",
-      }));
-    }
-  }, [user]);
+  // Fill in a signed-in customer's details, keeping what they already typed
+  if (user && user !== prefilledUser) {
+    setPrefilledUser(user);
+    setFormData((prev) => ({
+      ...prev,
+      name: prev.name || user.name || "",
+      email: prev.email || user.email || "",
+      phone: prev.phone || user.phone || "",
+    }));
+  }
 
   if (items.length === 0 && !isSuccess) {
   return <Navigate to="/cart" replace />;
@@ -260,11 +277,7 @@ export default function CheckoutPage() {
     }
     setSubmitting(true);
     setPriceNotice(null);
-    if (!idempotencyKeyRef.current) {
-      idempotencyKeyRef.current = window.crypto?.randomUUID
-        ? window.crypto.randomUUID()
-        : `${Date.now()}-${Math.random()}`;
-    }
+    idempotencyKeyRef.current ??= createIdempotencyKey();
 
     const payload = {
       customerInfo: {
@@ -383,7 +396,7 @@ export default function CheckoutPage() {
               </div>
               <div className="space-y-4">
                 <div>
-                  <input type="email" placeholder="Email address" aria-label="Email address" autoComplete="email" name="email" required value={formData.email} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" aria-describedby={remindersEnabled ? "email-notice" : undefined} />
+                  <CheckoutField label="Email address" type="email" name="email" autoComplete="email" required value={formData.email} onChange={handleChange} aria-describedby={remindersEnabled ? "email-notice" : undefined} />
                   {remindersEnabled && (
                     <p id="email-notice" className="mt-2 text-xs leading-relaxed text-neutral-600">
                       We save your cart and contact details as you type, and may email you one reminder if you don't finish your order. You can unsubscribe at any time. <Link to="/privacy-policy" className="underline underline-offset-2 hover:text-brand-primary">Privacy policy</Link>
@@ -396,30 +409,13 @@ export default function CheckoutPage() {
             {/* Delivery/ Shipping Address */}
             <div className="bg-white p-6 rounded-lg border border-neutral-200 shadow-sm mt-8">
               <h3 className="text-xl font-semibold mb-4">Delivery</h3>
-              <div className="space-y-3 flex flex-col">
-                <div>
-                  <select name="country" value={formData.country} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary">
-                    <option value={market.country}>{market.country}</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <input type="text" placeholder="First name (optional)" name="name" value={formData.name} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                  <input type="text" placeholder="Last name" name="lastName" value={formData.lastName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                </div>
-                <div>
-                  <input type="text" placeholder="Address" name="address" required value={formData.address} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                </div>
-                <div>
-                  <input type="text" placeholder="Apartment, suite, etc. (optional)" name="apartment" value={formData.apartment} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <input type="text" placeholder="City" name="city" required value={formData.city} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                  <input type="text" placeholder="Postal code (optional)" name="postalCode" value={formData.postalCode} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                </div>
-                <div>
-                  <input type="text" placeholder="Phone" name="phone" required value={formData.phone} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                </div>
-              </div>
+              <AddressFields
+                group="shipping"
+                names={DELIVERY_FIELDS}
+                values={{ ...formData, firstName: formData.name }}
+                onChange={handleChange}
+                phoneRequired
+              />
             </div>
 
             {/* Shipping method */}
@@ -430,16 +426,16 @@ export default function CheckoutPage() {
                   <span className="text-sm text-neutral-700">{shippingLoading ? "Loading shipping options..." : shippingOption?.name || "Unavailable"}</span>
                   <span className="text-sm font-semibold">{shippingOption ? shippingLabel : "—"}</span>
                 </div>
-                {shippingOption && <p className="mt-1 text-xs text-neutral-500">Estimated delivery: {shippingOption.minDays}–{shippingOption.maxDays} business days.</p>}
+                {shippingOption && <p className="mt-1 text-xs text-neutral-500">Estimated delivery: {formatDeliveryTime(shippingOption)}.</p>}
               </div>
             </div>
 
             {/* Payment Method */}
             <div className="mt-8">
-              <h3 className="text-xl font-semibold mb-2">Payment</h3>
+              <h3 id="payment-heading" className="text-xl font-semibold mb-2">Payment</h3>
               <p className="text-xs text-neutral-500 mb-4">All transactions are secure and encrypted.</p>
               
-              <div className="bg-white border border-neutral-200 rounded-md overflow-hidden">
+              <div role="radiogroup" aria-labelledby="payment-heading" className="bg-white border border-neutral-200 rounded-md overflow-hidden">
                 <label className={`flex items-center space-x-3 p-4 border-b border-neutral-200 cursor-pointer ${formData.paymentMethod === 'COD' ? 'bg-neutral-50/50' : ''}`}>
                   <input type="radio" name="paymentMethod" value="COD" checked={formData.paymentMethod === 'COD'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
                   <span className="font-medium text-sm">Cash on Delivery (COD)</span>
@@ -505,8 +501,8 @@ export default function CheckoutPage() {
 
             {/* Billing address */}
             <div className="mt-8">
-              <h3 className="text-xl font-semibold mb-4">Billing address</h3>
-              <div className="bg-white border border-neutral-200 rounded-md overflow-hidden">
+              <h3 id="billing-heading" className="text-xl font-semibold mb-4">Billing address</h3>
+              <div role="radiogroup" aria-labelledby="billing-heading" className="bg-white border border-neutral-200 rounded-md overflow-hidden">
                 <label className={`flex items-center space-x-3 p-4 border-b border-neutral-200 cursor-pointer ${formData.billingOption === 'same' ? 'bg-neutral-50/50' : ''}`}>
                   <input type="radio" name="billingOption" value="same" checked={formData.billingOption === 'same'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
                   <span className="font-medium text-sm">Same as shipping address</span>
@@ -518,29 +514,8 @@ export default function CheckoutPage() {
                     <span className="font-medium text-sm">Use a different billing address</span>
                   </label>
                   {formData.billingOption === 'different' && (
-                    <div className="bg-neutral-50 p-5 space-y-3 flex flex-col border-t border-neutral-200">
-                      <div>
-                        <select name="billingAddress.country" value={formData.billingAddress.country} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary">
-                          <option value={market.country}>{market.country}</option>
-                        </select>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <input type="text" placeholder="First name (optional)" name="billingAddress.firstName" value={formData.billingAddress.firstName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                        <input type="text" placeholder="Last name" name="billingAddress.lastName" value={formData.billingAddress.lastName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                      </div>
-                      <div>
-                        <input type="text" placeholder="Address" name="billingAddress.address" required value={formData.billingAddress.address} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                      </div>
-                      <div>
-                        <input type="text" placeholder="Apartment, suite, etc. (optional)" name="billingAddress.apartment" value={formData.billingAddress.apartment} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <input type="text" placeholder="City" name="billingAddress.city" required value={formData.billingAddress.city} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                        <input type="text" placeholder="Postal code (optional)" name="billingAddress.postalCode" value={formData.billingAddress.postalCode} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                      </div>
-                      <div>
-                        <input type="text" placeholder="Phone (optional)" name="billingAddress.phone" value={formData.billingAddress.phone} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
-                      </div>
+                    <div className="border-t border-neutral-200 bg-neutral-50 p-5">
+                      <AddressFields group="billing" names={BILLING_FIELDS} values={formData.billingAddress} onChange={handleChange} />
                     </div>
                   )}
                 </div>
@@ -582,7 +557,7 @@ export default function CheckoutPage() {
                     <div key={item.cartItemId} className="flex gap-3 text-sm pt-3 first:pt-0">
                       <div className="relative flex-shrink-0">
                         <Link to={`/products/${item.productId}`}>
-                          <img src={item.image} alt={item.name} className="w-16 h-20 object-cover rounded border border-neutral-200" />
+                          <img src={item.image} alt={item.name} loading="lazy" className="w-16 h-20 object-cover rounded border border-neutral-200" />
                         </Link>
                         <span className="absolute -top-2 -right-2 bg-neutral-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">
                           {item.quantity}
@@ -614,7 +589,7 @@ export default function CheckoutPage() {
                     <div className="flex gap-3 text-sm">
                       <div className="relative flex-shrink-0">
                         <Link to={`/products/${items[0].productId}`}>
-                          <img src={items[0].image} alt={items[0].name} className="w-16 h-20 object-cover rounded border border-neutral-200" />
+                          <img src={items[0].image} alt={items[0].name} loading="lazy" className="w-16 h-20 object-cover rounded border border-neutral-200" />
                         </Link>
                         <span className="absolute -top-2 -right-2 bg-neutral-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">
                           {items[0].quantity}
@@ -692,7 +667,8 @@ export default function CheckoutPage() {
               {couponsEnabled && <div className="mt-2 flex gap-2">
                 <input
                   type="text"
-                  placeholder="Coupon Code"
+                  placeholder="Coupon code"
+                  aria-label="Coupon code"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -719,7 +695,7 @@ export default function CheckoutPage() {
             </div>
 
             <p className="text-sm text-neutral-600">
-              Estimated delivery: <strong className="text-brand-dark">2–5 business days</strong> after order confirmation. Custom or made-to-order items may require additional processing time.
+              {shippingOption && <>Estimated delivery: <strong className="text-brand-dark">{formatDeliveryTime(shippingOption)}</strong> after order confirmation. </>}Custom or made-to-order items may require additional processing time.
             </p>
 
             <label className="flex items-start gap-3 text-sm text-neutral-700">
@@ -749,7 +725,7 @@ export default function CheckoutPage() {
               <div key={item.cartItemId} className="flex gap-3 text-sm">
                 <div className="relative">
                   <Link to={`/products/${item.productId}`}>
-                    <img src={item.image} alt={item.name} className="w-16 h-20 object-cover rounded border border-neutral-200 hover:opacity-80 transition" />
+                    <img src={item.image} alt={item.name} loading="lazy" className="w-16 h-20 object-cover rounded border border-neutral-200 hover:opacity-80 transition" />
                   </Link>
                   <span className="absolute -top-2 -right-2 bg-neutral-500 text-white text-xs font-bold px-1.5 py-0.5 rounded-full">{item.quantity}</span>
                 </div>
@@ -809,7 +785,8 @@ export default function CheckoutPage() {
           {couponsEnabled && <form onSubmit={handleApplyCoupon} className="mt-4 flex gap-2">
             <input
               type="text"
-              placeholder="Coupon Code"
+              placeholder="Coupon code"
+                  aria-label="Coupon code"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value)}
               className="w-full border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none rounded-md"

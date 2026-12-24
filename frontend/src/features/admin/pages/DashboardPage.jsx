@@ -1,11 +1,19 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useReducer } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { formatPrice } from "../../../utils/formatPrice";
-import { getStockWarning } from "../orderDetails";
+import { getBankDiscount, getStockWarning } from "../orderDetails";
 import { getDashboardStatsApi, getAdminOrdersApi, updateOrderStatusApi, deleteOrderApi } from "../api/adminApi";
 import Pagination from "../components/Pagination";
 import ActionIcon from "../components/ActionIcon";
+
+const StatCard = ({ title, value, subtitle }) => (
+  <div className="bg-white p-6 rounded-lg shadow-sm border border-neutral-200">
+    <h3 className="text-sm font-medium text-neutral-500 mb-1">{title}</h3>
+    <p className="text-3xl font-bold text-neutral-900">{value}</p>
+    {subtitle && <p className="text-xs text-neutral-400 mt-2">{subtitle}</p>}
+  </div>
+);
 
 export default function DashboardPage() {
   // Stats State
@@ -29,7 +37,7 @@ export default function DashboardPage() {
       try {
         const response = await getDashboardStatsApi();
         setStatsData(response.data.stats); // Ignore recentOrders from this endpoint now
-      } catch (error) {
+      } catch {
         toast.error("Failed to load dashboard statistics");
       } finally {
         setStatsLoading(false);
@@ -39,25 +47,28 @@ export default function DashboardPage() {
   }, []);
 
   // Fetch Paginated Orders (Runs when controls change)
-  useEffect(() => {
-    fetchOrders();
-  }, [page, limit, sort, status]);
+  const [reloadKey, reload] = useReducer((count) => count + 1, 0);
 
-  const fetchOrders = async () => {
-    setOrdersLoading(true);
-    try {
-      const params = { page, limit, sort };
-      if (status) params.status = status;
-      
-      const response = await getAdminOrdersApi(params);
-      setOrders(response.data.orders || response.data);
-      setTotalPages(response.data.pages || 1);
-    } catch (error) {
-      toast.error("Failed to load orders");
-    } finally {
-      setOrdersLoading(false);
-    }
-  };
+  useEffect(() => {
+    let active = true; // A slower, older answer must not replace a newer one
+    const load = async () => {
+      setOrdersLoading(true);
+      try {
+        const response = await getAdminOrdersApi({ page, limit, sort, ...(status && { status }) });
+        if (!active) return;
+        setOrders(response.data.orders || response.data);
+        setTotalPages(response.data.pages || 1);
+      } catch {
+        if (active) toast.error("Failed to load orders");
+      } finally {
+        if (active) setOrdersLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [page, limit, sort, status, reloadKey]);
 
   const handleStatusChange = async (orderId, newStatus, currentStatus) => {
     if (["Delivered", "Cancelled"].includes(currentStatus) && newStatus !== currentStatus) {
@@ -70,7 +81,7 @@ export default function DashboardPage() {
       toast.success("Order status updated!");
       const stockWarning = getStockWarning(data);
       if (stockWarning) toast.warn(stockWarning, { autoClose: false });
-      fetchOrders(); // Refresh table
+      reload(); // Refresh table
     } catch (error) {
       toast.error(error.message || "Failed to update status");
     }
@@ -81,19 +92,11 @@ export default function DashboardPage() {
     try {
       await deleteOrderApi(id);
       toast.success("Order deleted successfully");
-      fetchOrders();
+      reload();
     } catch (error) {
       toast.error(error.message || "Failed to delete order");
     }
   };
-
-  const StatCard = ({ title, value, subtitle }) => (
-    <div className="bg-white p-6 rounded-lg shadow-sm border border-neutral-200">
-      <h3 className="text-sm font-medium text-neutral-500 mb-1">{title}</h3>
-      <p className="text-3xl font-bold text-neutral-900">{value}</p>
-      {subtitle && <p className="text-xs text-neutral-400 mt-2">{subtitle}</p>}
-    </div>
-  );
 
   return (
     <div className="space-y-8">
@@ -105,9 +108,9 @@ export default function DashboardPage() {
       ) : statsData ? (
         <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
           <StatCard 
-            title="Total Revenue" 
-            value={formatPrice(statsData.revenue)} 
-            subtitle="From delivered orders" 
+            title="Delivered revenue"
+            value={formatPrice(statsData.revenue)}
+            subtitle="From delivered orders only"
           />
           <StatCard 
             title="Total Orders" 
@@ -222,7 +225,7 @@ export default function DashboardPage() {
                           <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
                             {order.paymentMethod === "BANK_TRANSFER" ? (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                                Bank (-{formatPrice(100)})
+                                Bank{getBankDiscount(order) > 0 && ` (-${formatPrice(getBankDiscount(order))})`}
                               </span>
                             ) : (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium">
@@ -262,7 +265,7 @@ export default function DashboardPage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="5" className="px-6 py-8 text-center text-neutral-500">
+                      <td colSpan="6" className="px-6 py-8 text-center text-neutral-500">
                         No orders found matching your criteria.
                       </td>
                     </tr>

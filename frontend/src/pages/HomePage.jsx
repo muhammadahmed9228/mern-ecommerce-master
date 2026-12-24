@@ -120,6 +120,7 @@ export default function HomePage() {
                 <img
                   src={col.image.url}
                   alt={col.name}
+                  loading="lazy"
                   className="absolute inset-0 w-full h-full object-cover opacity-60 transition duration-700 group-hover:scale-105"
                 />
               )}

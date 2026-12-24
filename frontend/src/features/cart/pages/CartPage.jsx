@@ -11,11 +11,8 @@ import useCartSummary from "../hooks/useCartSummary";
 import ChargeNote from "../../currency/components/ChargeNote";
 import useCurrency from "../../currency/hooks/useCurrency";
 import DeleteIcon from "../../../components/DeleteIcon";
-import { useState } from "react";
 import SEO from "../../../components/SEO";
 import { storeConfig } from "../../../config/storeConfig";
-// import { toast } from "react-toastify";
-// import { validateCouponApi } from "../../checkout/api/checkoutApi";
 
 export default function CartPage() {
   const { items, coupon: savedCoupon } = useSelector((state) => state.cart);
@@ -24,29 +21,11 @@ export default function CartPage() {
   const dispatch = useDispatch();
   const { formatPrice } = useCurrency();
   const navigate = useNavigate();
-  // const [couponInput, setCouponInput] = useState("");
-  // const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
 
   const { subtotal, bundleDiscount, cartAmount } = useCartSummary();
 
   const { discount } = getCouponDiscount(coupon, cartAmount);
   const estimatedTotal = getCheckoutTotal({ cartAmount, couponDiscount: discount });
-
-  // const handleApplyCoupon = async (e) => {
-  //   e.preventDefault();
-  //   if (!couponInput.trim()) return;
-  //   setIsValidatingCoupon(true);
-  //   try {
-  //     const res = await validateCouponApi(couponInput, subtotal);
-  //     dispatch(applyCoupon(res.data.coupon));
-  //     setCouponInput("");
-  //     toast.success("Coupon applied successfully!");
-  //   } catch (error) {
-  //     toast.error(error.response?.data?.message || "Invalid coupon code");
-  //   } finally {
-  //     setIsValidatingCoupon(false);
-  //   }
-  // };
 
   if (items.length === 0) {
     return (
@@ -84,6 +63,7 @@ export default function CartPage() {
                 <img
                   src={item.image}
                   alt={item.name}
+                  loading="lazy"
                   className="h-32 w-24 object-cover hover:opacity-80 transition"
                 />
               </Link>
@@ -204,24 +184,6 @@ export default function CartPage() {
             <span>{formatPrice(estimatedTotal)}</span>
           </div>
           <ChargeNote amount={estimatedTotal} />
-
-          {/* Coupon Input Form */}
-          {/* <form onSubmit={handleApplyCoupon} className="mt-4 flex gap-2">
-            <input
-              type="text"
-              placeholder="Coupon Code"
-              value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value)}
-              className="w-full border border-brand-secondary bg-white px-3 py-2 text-sm text-brand-dark outline-none focus:border-brand-primary"
-            />
-            <button
-              type="submit"
-              disabled={isValidatingCoupon || !couponInput.trim()}
-              className="bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-primary disabled:opacity-50"
-            >
-              {isValidatingCoupon ? "Applying..." : "Apply"}
-            </button>
-          </form> */}
 
           <button
             onClick={() => navigate("/checkout")}

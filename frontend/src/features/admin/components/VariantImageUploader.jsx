@@ -78,7 +78,8 @@ export default function VariantImageUploader({ images = [], onImagesChange, maxL
             <div key={index} className="relative group flex-shrink-0">
               <img 
                 src={img.url} 
-                alt={`${colorName} view ${index + 1}`} 
+                alt={`${colorName} view ${index + 1}`}
+                loading="lazy"
                 className="w-20 h-28 object-cover rounded border border-neutral-200 shadow-sm"
               />
               <button

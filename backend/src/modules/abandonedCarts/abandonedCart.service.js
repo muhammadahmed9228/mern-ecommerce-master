@@ -14,6 +14,10 @@ const REMIND_AFTER = HOUR;
 // email setup, never sends reminders about carts from long ago.
 const REMIND_UNTIL = 72 * HOUR;
 const REMINDER_COOLDOWN = 7 * 24 * HOUR; // Per email address
+// Waits after each failed email. After the last one the address gets no more.
+const RETRY_AFTER = [HOUR, 6 * HOUR];
+const MAX_ATTEMPTS = RETRY_AFTER.length + 1;
+const NEVER = 90 * 24 * HOUR; // By then the cart is deleted
 const BATCH_SIZE = 100;
 
 // Digits and a leading +, so the same number typed with spaces still matches
@@ -62,8 +66,6 @@ export const buildCartItems = async (lines) => {
     return items.map((item) => (incompleteGroups.has(item.bundle?.groupId) ? { ...item, bundle: undefined } : item));
 };
 
-export const getUnitPrice = ({ basePrice, priceVariation, discount }) => (basePrice + priceVariation) * (1 - discount / 100);
-
 // A bundle comes back only if its offer still runs; otherwise its products
 // return as single items at their normal price.
 const restoreBundles = async (items) => {
@@ -102,32 +104,50 @@ export const markCartsRecovered = async ({ email, phone }) => {
     }
 };
 
+const isDue = (now) => ({
+    reminderSentAt: null,
+    recovered: false,
+    nextReminderAt: { $not: { $gt: now } } // Older carts don't have the field
+});
+
+// Every cart that is looked at is either emailed, closed or postponed. So the
+// ones that can't be emailed never fill up the next batch.
 const remind = async (cart, now) => {
     const { _id, email, updatedAt } = cart;
-    if (await ReminderOptOut.exists({ email })) return false;
+    const update = (filter, changes) => AbandonedCart.updateOne(filter, changes, { timestamps: false });
+    const postpone = async (delay) => {
+        await update({ _id }, { $set: { nextReminderAt: new Date(+now + delay) } });
+        return false;
+    };
+
+    if (await ReminderOptOut.exists({ email })) return postpone(NEVER);
     // Covers a save that arrived just after its order was placed
     const hasOrdered = await Order.exists({ "customerInfo.email": email, createdAt: { $gte: new Date(updatedAt - HOUR) } });
     if (hasOrdered) {
-        await AbandonedCart.updateOne({ _id }, { $set: { recovered: true } }, { timestamps: false });
+        await update({ _id }, { $set: { recovered: true } });
         return false;
     }
-    const wasReminded = await AbandonedCart.exists({ email, reminderSentAt: { $gte: new Date(now - REMINDER_COOLDOWN) } });
-    if (wasReminded) return false;
-
-    // Claimed before sending, so two servers can't both email the customer
-    const claimed = await AbandonedCart.updateOne(
-        { _id, reminderSentAt: null, recovered: false },
-        { $set: { reminderSentAt: now } },
-        { timestamps: false }
-    );
-    if (claimed.modifiedCount !== 1) return false;
+    const reminded = await AbandonedCart.findOne({ email, reminderSentAt: { $gte: new Date(now - REMINDER_COOLDOWN) } })
+        .sort({ reminderSentAt: -1 }).select("reminderSentAt").lean();
+    if (reminded) return postpone(+reminded.reminderSentAt + REMINDER_COOLDOWN - now);
+    if (await AbandonedCart.exists({ email, reminderAttempts: { $gte: MAX_ATTEMPTS } })) return postpone(NEVER);
 
     const items = await buildCartItems(cart.items);
-    if (items.length && await sendCartRecoveryEmail(email, items, cart.recoveryToken)) return true;
-    if (items.length) {
-        // Not sent: try again on the next run
-        await AbandonedCart.updateOne({ _id }, { $set: { reminderSentAt: null } }, { timestamps: false });
-    }
+    if (!items.length) return postpone(REMIND_AFTER); // It may be back in stock later
+
+    // Claimed before sending, so two servers can't both email the customer
+    const claimed = await update({ _id, ...isDue(now) }, { $set: { reminderSentAt: now } });
+    if (claimed.modifiedCount !== 1) return false;
+    if (await sendCartRecoveryEmail(email, items, cart.recoveryToken)) return true;
+
+    // Not sent. Counts for all carts with this address.
+    const attempts = (cart.reminderAttempts || 0) + 1;
+    await update({ _id }, { $set: { reminderSentAt: null } });
+    await AbandonedCart.updateMany(
+        { email, reminderSentAt: null, recovered: false },
+        { $set: { reminderAttempts: attempts, nextReminderAt: new Date(+now + (RETRY_AFTER[attempts - 1] ?? NEVER)) } },
+        { timestamps: false }
+    );
     return false;
 };
 
@@ -137,8 +157,7 @@ export const sendCartReminders = async (now = new Date()) => {
     if (!(await isFeatureEnabled("abandonedCart"))) return 0;
     const carts = await AbandonedCart.find({
         email: { $ne: "" },
-        reminderSentAt: null,
-        recovered: false,
+        ...isDue(now),
         updatedAt: { $lte: new Date(now - REMIND_AFTER), $gte: new Date(now - REMIND_UNTIL) }
     }).sort({ updatedAt: -1 }).limit(BATCH_SIZE).lean();
 

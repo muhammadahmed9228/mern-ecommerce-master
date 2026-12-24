@@ -19,7 +19,7 @@ function ReviewRow({ review, isBusy, onStatus, onDelete }) {
       <div className="min-w-0 text-sm">
         {review.product ? (
           <Link to={`/products/${review.product._id}`} className="flex items-center gap-3 font-medium text-brand-dark hover:text-brand-primary">
-            <img src={review.product.thumbnail?.url} alt="" className="h-14 w-11 shrink-0 bg-brand-secondary/30 object-cover" />
+            <img src={review.product.thumbnail?.url} alt="" loading="lazy" className="h-14 w-11 shrink-0 bg-brand-secondary/30 object-cover" />
             <span className="min-w-0">{review.product.name}</span>
           </Link>
         ) : <p className="text-neutral-600">Deleted product</p>}

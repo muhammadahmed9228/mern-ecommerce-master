@@ -13,9 +13,35 @@ const PLACEHOLDER = /your_|change_me|@example\.com/i;
 // Cloudflare's public test keys: they accept or refuse everyone
 const TURNSTILE_TEST_SECRET = /^[123]x0+AA$/;
 
+const isAccepted = (check) => {
+    try {
+        check();
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+const getMarketProblems = (env) => {
+    const problems = [];
+    const [timeZone, currency] = [env.STORE_TIMEZONE?.trim(), env.STORE_CURRENCY?.trim().toUpperCase()];
+    if (timeZone && !isAccepted(() => new Intl.DateTimeFormat("en", { timeZone }))) {
+        problems.push("STORE_TIMEZONE must be a time zone name, such as Europe/London");
+    }
+    if (currency && !/^[A-Z]{3}$/.test(currency)) {
+        problems.push("STORE_CURRENCY must be a three-letter code, such as USD");
+    }
+    // The default rate is in rupees
+    if (currency && currency !== "PKR" && !env.SHIPPING_FLAT_RATE?.trim()) {
+        problems.push("SHIPPING_FLAT_RATE must be set when STORE_CURRENCY is not PKR");
+    }
+    return problems;
+};
+
 const getChoiceProblems = (env) => [["STORE_PLAN", PLANS], ["COOKIE_SAME_SITE", SAME_SITE_VALUES]]
     .filter(([name, values]) => env[name]?.trim() && !values.includes(env[name].trim().toLowerCase()))
-    .map(([name, values]) => `${name} must be one of: ${values.join(", ")}`);
+    .map(([name, values]) => `${name} must be one of: ${values.join(", ")}`)
+    .concat(getMarketProblems(env));
 
 export const getConfigProblems = (env = process.env) => {
     const problems = [];

@@ -3,7 +3,7 @@ import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { pickAllowedFields } from "../../utils/pickAllowedFields.js";
 import { FEATURES, getFeatureCatalog, isFeatureInPlan, isKnownFeature } from "../../config/features.js";
-import { DEFAULT_CURRENCY_RATES } from "../../config/store.config.js";
+import { getDefaultCurrencyRates, getMarket } from "../../config/store.config.js";
 import { isObjectIdString, requireBoolean } from "../../utils/validate.js";
 import { Product } from "../products/product.model.js";
 import { findGift, MAX_GIFTS_PER_ORDER } from "./freeGift.service.js";
@@ -28,12 +28,14 @@ const parseCurrencyRates = (rates) => {
     if (rates === null || typeof rates !== "object" || Array.isArray(rates)) {
         throw new ApiError(400, "currencyRates must be an object");
     }
+    const { currency } = getMarket();
+    const known = getDefaultCurrencyRates();
     for (const [code, rate] of Object.entries(rates)) {
-        if (!Object.hasOwn(DEFAULT_CURRENCY_RATES, code)) throw new ApiError(400, `Unknown currency: ${code}`);
+        if (!Object.hasOwn(known, code)) throw new ApiError(400, `Unknown currency: ${code}`);
         if (!Number.isFinite(rate) || rate <= 0) throw new ApiError(400, `The ${code} rate must be a number above 0`);
     }
-    // Prices are stored in PKR, so everything else is relative to it
-    if ("PKR" in rates && rates.PKR !== 1) throw new ApiError(400, "The PKR rate is always 1");
+    // Prices are stored in this currency, so everything else is relative to it
+    if (currency in rates && rates[currency] !== 1) throw new ApiError(400, `The ${currency} rate is always 1`);
     return rates;
 };
 
@@ -109,6 +111,7 @@ export const updateSettings = asyncHandler(async (req, res) => {
     if ("currencyRates" in updates) {
         // Merged, so sending one rate keeps the others
         updates.currencyRates = { ...(await getStoreSettings()).currencyRates, ...parseCurrencyRates(updates.currencyRates) };
+        updates.baseCurrency = getMarket().currency;
     }
     if ("freeGiftRule" in updates) updates.freeGiftRule = await parseFreeGiftRule(updates.freeGiftRule);
 

@@ -51,7 +51,7 @@ export default function HotspotPopover({ hotspot, onClose }) {
       </button>
 
       <div className="flex gap-4 pr-7">
-        {image && <img src={image} alt="" className="h-28 w-21 shrink-0 bg-brand-secondary/30 object-cover" />}
+        {image && <img src={image} alt="" loading="lazy" className="h-28 w-21 shrink-0 bg-brand-secondary/30 object-cover" />}
         <div className="min-w-0">
           <h3 className="text-xl font-medium leading-tight text-brand-dark">{product.name}</h3>
           <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">

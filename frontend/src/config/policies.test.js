@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getPrivacyPolicy } from "./policies.js";
+import { getPrivacyPolicy, getShippingPolicy } from "./policies.js";
 
 const read = (options) => JSON.stringify(getPrivacyPolicy(options));
 
@@ -23,4 +23,17 @@ test("the privacy policy mentions tracking and reminders only if the store uses 
 test("headings stay unique, since the page uses them as keys", () => {
   const headings = getPrivacyPolicy({ trackingServices: ["Meta Pixel"], cartReminders: true }).sections.map(({ heading }) => heading);
   assert.equal(new Set(headings).size, headings.length);
+});
+
+test("the shipping policy states the store's own delivery time, charge and free delivery", () => {
+  const readShipping = (options) => JSON.stringify(getShippingPolicy(options));
+  const text = readShipping({ shipping: { cost: 300, minDays: 3, maxDays: 7 }, freeShippingThreshold: 5000 });
+  assert.match(text, /3–7 business days/);
+  assert.match(text, /Rs\. 300/);
+  assert.match(text, /Rs\. 5,000/);
+  assert.doesNotMatch(text, /undefined|NaN|\bkg\b/i);
+
+  // Before the settings have loaded, and with free delivery off
+  assert.doesNotMatch(readShipping({}), /undefined|NaN|Rs\. 0/);
+  assert.doesNotMatch(readShipping({ shipping: { cost: 300, minDays: 3, maxDays: 7 }, freeShippingThreshold: 0 }), /Rs\. 0/);
 });

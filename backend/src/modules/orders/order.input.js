@@ -1,9 +1,9 @@
+import { getMarket } from "../../config/store.config.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { isEmail, isObjectIdString, optionalText, requireText } from "../../utils/validate.js";
 import { PAYMENT_METHODS } from "./order.model.js";
 
 const MAX_ORDER_LINES = 100;
-const DEFAULT_COUNTRY = "Pakistan";
 
 const isText = (value, maxLength) => typeof value === "string" && value.trim() !== "" && value.length <= maxLength;
 
@@ -21,7 +21,7 @@ const parseAddress = (info, label) => ({
     address: requireText(info?.address, `${label} address`, 300),
     city: requireText(info?.city, `${label} city`, 100),
     postalCode: optional(info?.postalCode, `${label} postal code`, 20),
-    country: optional(info?.country, `${label} country`, 60) || DEFAULT_COUNTRY
+    country: optional(info?.country, `${label} country`, 60) || getMarket().country
 });
 
 const parseItems = (items) => {

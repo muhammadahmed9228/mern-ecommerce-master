@@ -9,6 +9,31 @@ import { toIndentedList } from "../../categories/categoryTree";
 
 const { currencySymbol } = storeConfig.market;
 
+const toFormData = (product) => ({
+  name: product?.name || "",
+  slug: product?.slug || "",
+  description: product?.description || "",
+  basePrice: product?.basePrice || 0,
+  discount: product?.discount || 0,
+  published: product?.published || false,
+  isFeatured: product?.isFeatured || false,
+  thumbnail: product?.thumbnail || null,
+  collectionRef: product?.collectionRef?._id || product?.collectionRef || "",
+  category: product?.category?._id || product?.category || "",
+  sizeChartImage: product?.sizeChartImage || null,
+  customSizing: {
+    enabled: product?.customSizing?.enabled || false,
+    surcharge: product?.customSizing?.surcharge || 0,
+    requiredMeasurements: product?.customSizing?.requiredMeasurements || [],
+  },
+});
+
+const toVariants = (product) => (product?.variants || []).map((variant) => ({
+  ...variant,
+  sizes: withExpectedStock(variant.sizes),
+}));
+
+// `initialData` is only read once, so give the form a `key` that changes with it
 export default function ProductForm({
   onSubmit,
   isSubmitting,
@@ -18,27 +43,8 @@ export default function ProductForm({
   const [categories, setCategories] = useState([]);
   const [measurementInput, setMeasurementInput] = useState(""); // For adding custom measurements
 
-  const [formData, setFormData] = useState({
-    name: "",
-    slug: "",
-    description: "",
-    basePrice: 0,
-    discount: 0,
-    published: false,
-    isFeatured: false,
-    thumbnail: null,
-    collectionRef: "",
-    category: "",
-    sizeChartImage: null, // NEW
-    customSizing: {
-      // NEW
-      enabled: false,
-      surcharge: 0,
-      requiredMeasurements: [],
-    },
-  });
-
-  const [variants, setVariants] = useState([]);
+  const [formData, setFormData] = useState(() => toFormData(initialData));
+  const [variants, setVariants] = useState(() => toVariants(initialData));
 
   // Fetch collections for dropdown
   useEffect(() => {
@@ -46,7 +52,7 @@ export default function ProductForm({
       try {
         const response = await getAdminCollectionsApi({ limit: 100 });
         setCollections(response.data.collections || response.data);
-      } catch (error) {
+      } catch {
         console.error("Failed to load collections for form");
       }
     };
@@ -66,42 +72,6 @@ export default function ProductForm({
       active = false;
     };
   }, []);
-
-  // Pre-fill form if editing
-  useEffect(() => {
-    if (initialData) {
-      setFormData({
-        name: initialData.name || "",
-        slug: initialData.slug || "",
-        description: initialData.description || "",
-        basePrice: initialData.basePrice || 0,
-        discount: initialData.discount || 0,
-        published: initialData.published || false,
-        isFeatured: initialData.isFeatured || false,
-        thumbnail: initialData.thumbnail || null,
-        collectionRef:
-          initialData.collectionRef?._id || initialData.collectionRef || "",
-        category: initialData.category?._id || initialData.category || "",
-        sizeChartImage: initialData.sizeChartImage || null,
-        customSizing: {
-          enabled: initialData.customSizing?.enabled || false,
-          surcharge: initialData.customSizing?.surcharge || 0,
-          requiredMeasurements:
-            initialData.customSizing?.requiredMeasurements || [],
-        },
-      });
-
-      // Clean up priceVariation if it still exists in old variant data
-      const cleanedVariants = (initialData.variants || []).map((variant) => ({
-        ...variant,
-        sizes: withExpectedStock(variant.sizes.map((size) => {
-          const { priceVariation, ...restSize } = size;
-          return restSize;
-        })),
-      }));
-      setVariants(cleanedVariants);
-    }
-  }, [initialData]);
 
   const handleBasicChange = (e) => {
     const { name, value, type, checked } = e.target;

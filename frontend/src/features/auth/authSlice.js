@@ -4,6 +4,7 @@ const initialState = {
   user: null,
   isAuthenticated: false,
   isLoading: true,
+  notice: null, // { message, isAdmin }, shown on the sign-in page
 };
 
 const authSlice = createSlice({
@@ -12,10 +13,12 @@ const authSlice = createSlice({
   reducers: {
     setCredentials: (state, action) => {
       state.user = action.payload;
+      state.notice = null;
       state.isAuthenticated = true;
       state.isLoading = false;
     },
-    logoutSuccess: (state) => {
+    logoutSuccess: (state, action) => {
+      if (action.payload?.notice) state.notice = action.payload.notice;
       state.user = null;
       state.isAuthenticated = false;
       state.isLoading = false;

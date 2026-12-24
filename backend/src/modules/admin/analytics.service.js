@@ -1,4 +1,6 @@
 import { getStoreTimeZone } from "../../config/store.config.js";
+import { roundMoney } from "../../utils/money.js";
+import { addDays, toStoreDay } from "../../utils/storeDates.js";
 import { Order } from "../orders/order.model.js";
 import { Product } from "../products/product.model.js";
 
@@ -7,13 +9,10 @@ export const LOW_STOCK_LIMIT = 5;
 const MAX_LOW_STOCK_ROWS = 50;
 const DAY = 24 * 60 * 60 * 1000;
 
-const roundMoney = (value) => Math.round(value * 100) / 100;
-
 // The store's calendar days as YYYY-MM-DD, oldest first and ending today
 export const listDays = (count, now, timeZone) => {
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-    const end = Date.parse(`${today}T00:00:00Z`);
-    return Array.from({ length: count }, (_, index) => new Date(end - (count - 1 - index) * DAY).toISOString().slice(0, 10));
+    const today = toStoreDay(now, timeZone);
+    return Array.from({ length: count }, (_, index) => addDays(today, index - count + 1));
 };
 
 const toTotals = ({ revenue = 0, orders = 0 } = {}) => ({

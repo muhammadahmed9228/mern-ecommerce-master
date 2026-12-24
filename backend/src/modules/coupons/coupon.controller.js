@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
+import { toStoreDay } from "../../utils/storeDates.js";
 import { Coupon } from "./coupon.model.js";
 import {
     assertValidCouponPayload,
@@ -15,8 +16,10 @@ const requireValidId = (id) => {
 };
 
 export const getCoupons = asyncHandler(async (req, res) => {
-    const coupons = await Coupon.find().sort({ createdAt: -1 });
-    return res.status(200).json(new ApiResponse(200, coupons, "Coupons fetched successfully"));
+    const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+    // expiryDay is the date to show and edit; expiryDate can be another date in the browser's time zone
+    const list = coupons.map((coupon) => ({ ...coupon, expiryDay: toStoreDay(coupon.expiryDate) }));
+    return res.status(200).json(new ApiResponse(200, list, "Coupons fetched successfully"));
 });
 
 export const createCoupon = asyncHandler(async (req, res) => {

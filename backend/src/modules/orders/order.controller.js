@@ -19,7 +19,8 @@ import { markCartsRecovered } from "../abandonedCarts/abandonedCart.service.js";
 import { applyBundles } from "../bundles/bundle.service.js";
 import { getGiftLine } from "../settings/freeGift.service.js";
 import { notifyBackInStock } from "../stockAlerts/stockAlert.service.js";
-import { normalizeCouponCode, roundMoney, validateCoupon } from "../coupons/coupon.service.js";
+import { formatMoney, getUnitPrice, roundMoney } from "../../utils/money.js";
+import { normalizeCouponCode, validateCoupon } from "../coupons/coupon.service.js";
 import { assertFeatureEnabled, getStoreSettings } from "../settings/settings.service.js";
 import { getShippingOption, qualifiesForFreeShipping, getShippingOptions as listShippingOptions } from "./shipping.config.js";
 import { getStoreCode } from "../../config/store.config.js";
@@ -140,7 +141,7 @@ export const createOrder = asyncHandler(async (req, res) => {
         const variant = product.variants.find(v => v.colorName === item.color);
         if (!variant) throw new ApiError(400, `Color ${item.color} invalid for ${product.name}`);
 
-        let currentBasePrice = product.basePrice;
+        let priceVariation = 0;
         let size = "CUSTOM";
         let customMeasurements;
 
@@ -150,7 +151,7 @@ export const createOrder = asyncHandler(async (req, res) => {
             }
             customMeasurements = getCustomMeasurements(product, item.customMeasurements);
             // Standard sizes have no extra price, only custom ones
-            currentBasePrice += (product.customSizing.surcharge || 0);
+            priceVariation = product.customSizing.surcharge || 0;
         } else {
             const sizeObj = variant.sizes.find(s => s.sku === item.sku);
             if (!sizeObj) throw new ApiError(400, `SKU ${item.sku} invalid`);
@@ -161,11 +162,9 @@ export const createOrder = asyncHandler(async (req, res) => {
         }
 
         // Calculate authoritative price
-        const finalUnitPrice = product.discount
-            ? currentBasePrice - (currentBasePrice * (product.discount / 100))
-            : currentBasePrice;
+        const finalUnitPrice = getUnitPrice({ basePrice: product.basePrice, priceVariation, discount: product.discount });
 
-        calculatedSubtotal += finalUnitPrice * item.quantity;
+        calculatedSubtotal = roundMoney(calculatedSubtotal + finalUnitPrice * item.quantity);
 
         pricedLines.push({
             item: {
@@ -188,7 +187,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     // Coupons, free delivery and the free gift all work on the amount left
     // after bundle savings.
     const bundleDiscount = await applyBundles(pricedLines);
-    const cartAmount = calculatedSubtotal - bundleDiscount;
+    const cartAmount = roundMoney(calculatedSubtotal - bundleDiscount);
 
     let couponDiscount = 0;
     let appliedCoupon = null;
@@ -232,7 +231,7 @@ export const createOrder = asyncHandler(async (req, res) => {
     if (input.expectedTotal !== null && !isSame(total, input.expectedTotal)) {
         throw new ApiError(
             409,
-            `Prices or offers have changed. Your total is now Rs. ${total.toLocaleString("en-US")}. Please check it and order again.`,
+            `Prices or offers have changed. Your total is now ${formatMoney(total)}. Please check it and order again.`,
             [{ total, cartAmount, items: pricedLines.map(toCurrentPrice) }]
         );
     }
@@ -264,7 +263,7 @@ export const createOrder = asyncHandler(async (req, res) => {
                 items: lines,
                 pricing: {
                     subtotal: calculatedSubtotal,
-                    discount: couponDiscount + paymentDiscount + bundleDiscount,
+                    discount: roundMoney(couponDiscount + paymentDiscount + bundleDiscount),
                     bundleDiscount,
                     bankTransferDiscount: paymentDiscount,
                     shippingCost,
@@ -397,6 +396,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     const session = await mongoose.startSession();
     let order;
     let stockNotReturned = [];
+    let statusChanged = false;
 
     try {
         await session.withTransaction(async () => {
@@ -416,6 +416,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
                 order.inventoryRestoredAt = new Date();
             }
 
+            statusChanged = order.status !== status;
             order.status = status;
             order.fulfillment = order.fulfillment || {};
             if (status === "Shipped" && !order.fulfillment?.shippedAt) {
@@ -430,15 +431,10 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
         await session.endSession();
     }
 
-
     if (status === "Cancelled") notifyBackInStock(order.items.map((item) => item.productId));
 
-    //PHASE 12: Trigger status email
-    try {
-        await sendOrderStatusEmail(order);
-    } catch (error) {
-        console.error("Status email dispatch failed:", error);
-    }
+    // Saving the same status again shouldn't email the customer again
+    if (statusChanged) await sendOrderStatusEmail(order);
     // Lists the items whose size was renamed or removed since the order
     return res.status(200).json(new ApiResponse(200, { ...order.toJSON(), stockNotReturned }, "Order status updated successfully"));
 });

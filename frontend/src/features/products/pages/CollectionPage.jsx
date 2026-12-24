@@ -75,7 +75,7 @@ export default function CollectionPage({ type = "collection" }) {
         ...(response.data.products || []),
       ]);
       setPage(nextPage);
-    } catch (error) {
+    } catch {
       toast.error("Failed to load more products");
     } finally {
       setLoadingMore(false);
@@ -128,7 +128,8 @@ export default function CollectionPage({ type = "collection" }) {
         {/* Sorting Controls */}
         <div className="flex justify-between items-center mb-8 pb-4 border-b border-neutral-200">
           <p className="text-neutral-500 font-medium">{totalProducts} {totalProducts === 1 ? "Product" : "Products"}</p>
-          <select 
+          <select
+            aria-label="Sort products"
             className="border border-neutral-300 px-3 py-2 rounded-md focus:outline-none text-sm font-medium"
             value={sort}
             onChange={(e) => setSort(e.target.value)}
@@ -145,8 +146,8 @@ export default function CollectionPage({ type = "collection" }) {
         {products.length > 0 ? (
           <>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-              {products.map((product) => (
-                <ProductCard key={product._id} product={product} />
+              {products.map((product, index) => (
+                <ProductCard key={product._id} product={product} isAboveFold={index < 4} />
               ))}
             </div>
             {page < totalPages && (

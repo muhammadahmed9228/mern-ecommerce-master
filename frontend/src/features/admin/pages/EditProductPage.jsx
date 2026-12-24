@@ -16,7 +16,7 @@ export default function EditProductPage() {
       try {
         const response = await getAdminProductByIdApi(id);
         setProductData(response.data);
-      } catch (error) {
+      } catch {
         toast.error("Failed to load product details");
         navigate("/admin/products");
       } finally {
@@ -59,6 +59,7 @@ export default function EditProductPage() {
       </div>
       
       <ProductForm 
+        key={productData?._id}
         initialData={productData} 
         onSubmit={handleUpdateProduct} 
         isSubmitting={submitting} 

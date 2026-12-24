@@ -25,6 +25,7 @@ export default function Footer() {
               <img
                 src={logoImg}
                 alt={`${storeConfig.name} logo`}
+                loading="lazy"
                 className="h-10 w-auto object-contain"
               />
               <span className="font-sans text-sm font-semibold uppercase tracking-[0.18em] text-brand-secondary">

@@ -64,8 +64,8 @@ const userSchema = new Schema(
             type: String,
             select: false,
         },
-        // Store only a one-way digest of the refresh token. The legacy
-        // refreshToken field is retained temporarily for existing sessions.
+        // Both refreshToken fields are from before session.model.js. They are only
+        // read, once, to keep people signed in who were when it was added.
         refreshTokenHash: {
             type: String,
             select: false,
@@ -94,29 +94,18 @@ userSchema.methods.isPasswordCorrect = async function (password) {
     return await bcrypt.compare(password, this.password);
 };
 
-userSchema.methods.generateAccessToken = function () {
+userSchema.methods.generateAccessToken = function (sessionId) {
     return jwt.sign(
         {
             _id: this._id,
             email: this.email,
             role: this.role,
             tokenVersion: this.tokenVersion ?? 0,
+            ...(sessionId && { sid: sessionId }),
         },
         process.env.ACCESS_TOKEN_SECRET,
         {
             expiresIn: process.env.ACCESS_TOKEN_EXPIRY,
-        }
-    );
-};
-
-userSchema.methods.generateRefreshToken = function () {
-    return jwt.sign(
-        {
-            _id: this._id,
-        },
-        process.env.REFRESH_TOKEN_SECRET,
-        {
-            expiresIn: process.env.REFRESH_TOKEN_EXPIRY,
         }
     );
 };

@@ -26,7 +26,7 @@ export default function ImageUploader({ label, onUploadSuccess, currentImage }) 
       <label className="block text-sm font-medium mb-2">{label}</label>
       <div className="flex items-center gap-4">
         {currentImage?.url && (
-          <img src={currentImage.url} alt="Preview" className="w-16 h-20 object-cover rounded border" />
+          <img src={currentImage.url} alt="Preview" loading="lazy" className="w-16 h-20 object-cover rounded border" />
         )}
         <input 
           type="file" 

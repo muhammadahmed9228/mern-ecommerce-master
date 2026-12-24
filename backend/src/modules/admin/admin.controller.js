@@ -2,7 +2,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { Order, ORDER_STATUSES } from "../orders/order.model.js";
 import { User } from "../auth/user.model.js";
-import { Product } from "../products/product.model.js";
+import { NOT_DELETED, Product } from "../products/product.model.js";
 
 export const getDashboardStats = asyncHandler(async (req, res) => {
     // Separate queries, because each of them can use an index
@@ -14,7 +14,7 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
         ]),
         Order.find().select("orderNumber customerInfo.name pricing.total status createdAt").sort({ createdAt: -1 }).limit(5).lean(),
         User.countDocuments({ role: "customer" }),
-        Product.estimatedDocumentCount()
+        Product.countDocuments({ isDeleted: NOT_DELETED })
     ]);
     const countByStatus = Object.fromEntries(counts);
 

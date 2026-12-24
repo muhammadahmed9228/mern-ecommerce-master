@@ -53,7 +53,7 @@ export default function HeroCarousel({ slides }) {
         >
           {/* Background Image with Dark Overlay */}
           <div className="absolute inset-0 z-10 bg-brand-dark/35"></div>
-          <img src={slide.image.url} alt={slide.heading} className="h-full w-full object-cover transition-transform duration-[7000ms] ease-out" />
+          <img src={slide.image.url} alt={slide.heading} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : undefined} className="h-full w-full object-cover transition-transform duration-[7000ms] ease-out" />
           
           {/* Text Content */}
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center text-white">

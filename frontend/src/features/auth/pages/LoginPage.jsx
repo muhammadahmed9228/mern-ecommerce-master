@@ -1,6 +1,6 @@
 import { GoogleLogin } from "@react-oauth/google";
 import { useState } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { googleLoginApi, loginApi, logoutApi, resendVerificationApi } from "../api/authApi";
@@ -19,6 +19,7 @@ export default function LoginPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  const notice = useSelector((state) => state.auth.notice);
   const returnTo = location.state?.from
     ? `${location.state.from.pathname}${location.state.from.search || ""}${location.state.from.hash || ""}`
     : "/";
@@ -93,17 +94,22 @@ export default function LoginPage() {
   return (
     <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-lg shadow-sm border border-neutral-200">
       <SEO {...pageSeo.login} noindex />
-      <h2 className="text-2xl font-serif font-bold text-center mb-6">
-
-        Customer Login
-      </h2>
+      <h2 className="text-2xl font-serif font-bold text-center mb-6">Customer Login</h2>
+      {notice && (
+        <p role="status" className="mb-6 border-l-2 border-brand-primary bg-brand-secondary/30 px-4 py-3 text-sm text-brand-dark">
+          {notice.message}
+          {notice.isAdmin && <> <Link to="/admin/login" className="font-semibold underline underline-offset-2">Go to the admin login</Link></>}
+        </p>
+      )}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-1">
+          <label htmlFor="login-email" className="block text-sm font-medium mb-1">
             Email Address
           </label>
           <input
+            id="login-email"
             type="email"
+            autoComplete="email"
             name="email"
             placeholder="you@example.com"
             required

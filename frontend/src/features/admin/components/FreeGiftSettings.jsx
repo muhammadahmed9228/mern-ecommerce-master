@@ -24,7 +24,7 @@ export default function FreeGiftSettings({ gift, onChange }) {
             <p className="text-sm font-medium">Gift</p>
             {gift.product && (
               <div className="mt-2 flex items-center gap-3 text-sm">
-                <img src={gift.product.thumbnail?.url} alt="" className="h-14 w-11 shrink-0 bg-brand-secondary/30 object-cover" />
+                <img src={gift.product.thumbnail?.url} alt="" loading="lazy" className="h-14 w-11 shrink-0 bg-brand-secondary/30 object-cover" />
                 <span className="min-w-0 flex-1 truncate">{gift.product.name}</span>
                 {!isPicking && <button type="button" onClick={() => setIsPicking(true)} className="cursor-pointer underline underline-offset-4 hover:text-brand-primary">Change</button>}
               </div>

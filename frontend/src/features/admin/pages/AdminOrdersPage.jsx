@@ -1,11 +1,10 @@
 import { toMeasurementList } from "../../cart/measurements";
 import { getBankDiscount, getStockWarning } from "../orderDetails";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useReducer } from "react";
 import { toast } from "react-toastify";
 import {
   getAdminOrdersApi,
   updateOrderStatusApi,
-  getAdminCollectionsApi,
   deleteOrderApi,
   exportOrdersApi,
   updateOrderFulfillmentApi,
@@ -31,55 +30,50 @@ export default function AdminOrdersPage() {
   const [sort, setSort] = useState("newest");
   const [status, setStatus] = useState("");
   const [totalPages, setTotalPages] = useState(1);
-const [search, setSearch] = useState("");
+  const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState(""); // For debouncing the input
   const [dateRange, setDateRange] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [statusCounts, setStatusCounts] = useState({}); // Stores the fetched counts
-  // Added these new states right under your existing filter states:
-  const [collection, setCollection] = useState(""); // Stores selected collection ID
-  const [collectionsList, setCollectionsList] = useState([]); // Stores fetched collections for the dropdown
-  const [collectionCounts, setCollectionCounts] = useState({}); // Stores the fetched counts
-
-// Added a new useEffect to load Collections on mount (so we can display their names):
-  useEffect(() => {
-    getAdminCollectionsApi({ limit: 100 })
-      .then(res => setCollectionsList(res.data.collections || res.data))
-      .catch(console.error);
-  }, []);
-
-  useEffect(() => {
-    fetchOrders();
-  }, [page, limit, sort, status, search, collection, dateRange, dateFrom, dateTo]);
 
   // Shared by the list and the export, so the file holds the orders on screen
-  const getFilterParams = () => ({
+  const filterParams = useMemo(() => ({
     ...(status && { status }),
     ...(search && { search }),
     ...(dateRange && { dateRange }),
     ...(dateRange === "custom" && dateFrom && { dateFrom }),
     ...(dateRange === "custom" && dateTo && { dateTo }),
-  });
+  }), [status, search, dateRange, dateFrom, dateTo]);
 
-  const fetchOrders = async () => {
-    setLoading(true);
-    try {
-      const response = await getAdminOrdersApi({ page, limit, sort, ...getFilterParams() });
-      setOrders(response.data.orders || response.data);
-      setTotalPages(response.data.pages || 1);
-      if (response.data.statusCounts) setStatusCounts(response.data.statusCounts); // Save counts
-    } catch (error) {
-      toast.error("Failed to load orders");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [reloadKey, reload] = useReducer((count) => count + 1, 0);
+
+  useEffect(() => {
+    let active = true; // A slower, older answer must not replace a newer one
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await getAdminOrdersApi({ page, limit, sort, ...filterParams });
+        if (!active) return;
+        setOrders(response.data.orders || response.data);
+        setTotalPages(response.data.pages || 1);
+        if (response.data.statusCounts) setStatusCounts(response.data.statusCounts);
+      } catch {
+        if (active) toast.error("Failed to load orders");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [page, limit, sort, filterParams, reloadKey]);
 
   const handleExport = async () => {
     setExporting(true);
     try {
-      const csv = await exportOrdersApi(getFilterParams());
+      const csv = await exportOrdersApi(filterParams);
       // Browsers drop the byte order mark Excel needs to read names correctly
       const url = URL.createObjectURL(new Blob(["\uFEFF", csv.replace(/^\uFEFF/, "")], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
@@ -101,7 +95,7 @@ const [search, setSearch] = useState("");
     setPage(1);
   };
 
-  const hasActiveFilters = search !== "" || searchInput !== "" || limit !== 10 || sort !== "newest" || status !== "" || collection !== "" || dateRange !== "" || dateFrom !== "" || dateTo !== "";
+  const hasActiveFilters = search !== "" || searchInput !== "" || limit !== 10 || sort !== "newest" || status !== "" || dateRange !== "" || dateFrom !== "" || dateTo !== "";
 
   const handleClearFilters = () => {
     setSearch("");
@@ -109,7 +103,6 @@ const [search, setSearch] = useState("");
     setLimit(10);
     setSort("newest");
     setStatus("");
-    setCollection("");
     setDateRange("");
     setDateFrom("");
     setDateTo("");
@@ -127,7 +120,7 @@ const [search, setSearch] = useState("");
       toast.success("Order status updated!");
       const stockWarning = getStockWarning(data);
       if (stockWarning) toast.warn(stockWarning, { autoClose: false });
-      fetchOrders(); // Refresh to reflect changes
+      reload(); // Refresh to reflect changes
     } catch (error) {
       toast.error(error.message || "Failed to update status");
     }
@@ -144,7 +137,7 @@ const [search, setSearch] = useState("");
     try {
       await deleteOrderApi(id);
       toast.success("Order deleted successfully");
-      fetchOrders(); // Refresh the list
+      reload(); // Refresh the list
     } catch (error) {
       toast.error(error.message || "Failed to delete order");
     }
@@ -529,6 +522,7 @@ const [search, setSearch] = useState("");
                     <img
                       src={item.image}
                       alt={item.name}
+                      loading="lazy"
                       className="w-12 h-16 object-cover rounded mt-1"
                     />
                     <div className="flex-1">

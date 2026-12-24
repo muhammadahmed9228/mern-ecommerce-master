@@ -1,3 +1,5 @@
+import { getUnitPrice } from "../../utils/money.js";
+
 const MAX_QUERY_LENGTH = 100;
 const MAX_WORDS = 8;
 
@@ -18,12 +20,11 @@ export const buildNameFilter = (query) => {
 // `price` is what the customer pays; `compareAtPrice` is set only on sale items.
 export const toSearchResult = (product) => {
     const onSale = product.discount > 0;
-    const price = onSale ? product.basePrice * (1 - product.discount / 100) : product.basePrice;
     return {
         _id: product._id,
         title: product.name,
         slug: product.slug,
-        price: Math.round(price * 100) / 100,
+        price: getUnitPrice(product),
         compareAtPrice: onSale ? product.basePrice : null,
         discount: product.discount || 0,
         thumbnail: product.thumbnail?.url || null,

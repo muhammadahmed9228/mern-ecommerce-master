@@ -2,12 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Outlet, Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
-import { getMeApi, logoutApi } from "../features/auth/api/authApi";
-import {
-  setCredentials,
-  logoutSuccess,
-  setLoading,
-} from "../features/auth/authSlice";
+import { logoutApi } from "../features/auth/api/authApi";
+import { logoutSuccess } from "../features/auth/authSlice";
 import { toggleCart } from "../features/cart/cartSlice";
 import CartModal from "../features/cart/components/CartModal";
 import logoImg from "../assets/logo.png";
@@ -64,7 +60,7 @@ export default function RootLayout() {
         const response = await getPublicCollectionsApi({ limit: 100 });
         const collections = response.data?.collections || response.data || [];
         setMobileCollections(Array.isArray(collections) ? collections : []);
-      } catch (error) {
+      } catch {
         setMobileCollections([]);
       }
     };
@@ -97,17 +93,8 @@ export default function RootLayout() {
       dispatch(logoutSuccess());
       toast.success("Logged out successfully");
       navigate("/");
-    } catch (error) {
+    } catch {
       toast.error("Logout failed");
-    }
-  };
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    const query = e.target.search.value.trim();
-    if (query) {
-      navigate(`/products?search=${encodeURIComponent(query)}`);
-      e.target.reset(); // Clear the input after search
     }
   };
 

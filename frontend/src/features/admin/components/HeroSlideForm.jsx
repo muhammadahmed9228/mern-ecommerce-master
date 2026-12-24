@@ -1,17 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import ImageUploader from "./ImageUploader";
 
-export default function HeroSlideForm({ onSubmit, onCancel, isSubmitting, initialData = null }) {
-  const [formData, setFormData] = useState({
-    heading: "", subtitle: "", buttonText: "Shop Now", buttonUrl: "/products", displayOrder: 0, enabled: true, image: null
-  });
+const EMPTY = { heading: "", subtitle: "", buttonText: "Shop Now", buttonUrl: "/products", displayOrder: 0, enabled: true, image: null };
 
-  // Pre-fill form if editing
-  useEffect(() => {
-    if (initialData) {
-      setFormData({ ...initialData });
-    }
-  }, [initialData]);
+// Give it a `key` that changes with `initialData`, which is only read once
+export default function HeroSlideForm({ onSubmit, onCancel, isSubmitting, initialData = null }) {
+  const [formData, setFormData] = useState({ ...EMPTY, ...initialData });
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

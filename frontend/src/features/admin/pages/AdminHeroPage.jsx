@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useReducer } from "react";
 import { toast } from "react-toastify";
 import {
   getHeroSlidesApi,
@@ -35,22 +35,28 @@ export default function AdminHeroPage() {
     setPage(1);
   };
 
-  useEffect(() => {
-    fetchSlides();
-  }, [page, limit, sort]);
+  const [reloadKey, reload] = useReducer((count) => count + 1, 0);
 
-  const fetchSlides = async () => {
-    setLoading(true);
-    try {
-      const response = await getHeroSlidesApi({ page, limit, sort });
-      setSlides(response.data.slides || response.data);
-      setTotalPages(response.data.pages || 1);
-    } catch (error) {
-      toast.error("Failed to load slides");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    let active = true; // A slower, older answer must not replace a newer one
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await getHeroSlidesApi({ page, limit, sort });
+        if (!active) return;
+        setSlides(response.data.slides || response.data);
+        setTotalPages(response.data.pages || 1);
+      } catch {
+        if (active) toast.error("Failed to load slides");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [page, limit, sort, reloadKey]);
 
   const handleCreateOrUpdate = async (formData) => {
     if (!formData.image) return toast.error("Please upload an image.");
@@ -65,7 +71,7 @@ export default function AdminHeroPage() {
       }
       setShowForm(false);
       setEditingSlide(null);
-      fetchSlides();
+      reload();
     } catch (error) {
       toast.error(error.message || "Failed to save slide");
     } finally {
@@ -83,8 +89,8 @@ export default function AdminHeroPage() {
     try {
       await deleteHeroSlideApi(id);
       toast.success("Slide deleted!");
-      fetchSlides();
-    } catch (error) {
+      reload();
+    } catch {
       toast.error("Failed to delete slide");
     }
   };
@@ -108,6 +114,7 @@ export default function AdminHeroPage() {
 
       {showForm && (
         <HeroSlideForm
+          key={editingSlide?._id || "new"}
           initialData={editingSlide}
           onSubmit={handleCreateOrUpdate}
           onCancel={() => {
@@ -179,6 +186,7 @@ export default function AdminHeroPage() {
                 <img
                   src={slide.image.url}
                   alt={slide.heading}
+                  loading="lazy"
                   className="w-full h-48 object-cover"
                 />
                 <div className="p-4 space-y-2">
@@ -235,6 +243,7 @@ export default function AdminHeroPage() {
             <div className="relative w-full h-64 bg-black rounded overflow-hidden flex items-center justify-center text-center">
               <img
                 src={selectedSlide.image.url}
+                alt=""
                 className="absolute inset-0 w-full h-full object-cover opacity-50"
               />
               <div className="relative z-10 text-white p-4">

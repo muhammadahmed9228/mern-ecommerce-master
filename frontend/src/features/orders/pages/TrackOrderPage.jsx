@@ -75,7 +75,7 @@ function OrderResult({ order }) {
       <ul className="mt-2 divide-y divide-brand-secondary/60">
         {order.items.map((item, index) => (
           <li key={index} className="flex items-center gap-4 py-4">
-            <img src={item.image} alt="" className="h-20 w-15 shrink-0 bg-brand-secondary/30 object-cover" />
+            <img src={item.image} alt="" loading="lazy" className="h-20 w-15 shrink-0 bg-brand-secondary/30 object-cover" />
             <div className="min-w-0 flex-1">
               <p className="font-medium text-brand-dark">{item.name}</p>
               <p className="mt-0.5 text-sm text-neutral-600">{item.color}, {item.size === "CUSTOM" ? "custom size" : item.size}</p>

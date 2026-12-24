@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useReducer } from "react";
 import { toast } from "react-toastify";
 import {
   getAdminHomeSectionsApi,
@@ -33,22 +33,28 @@ export default function AdminHomeSectionsPage() {
     setPage(1);
   };
 
-  useEffect(() => {
-    fetchSections();
-  }, [page, limit, sort]);
+  const [reloadKey, reload] = useReducer((count) => count + 1, 0);
 
-  const fetchSections = async () => {
-    setLoading(true);
-    try {
-      const response = await getAdminHomeSectionsApi({ page, limit, sort });
-      setSections(response.data.sections || response.data);
-      setTotalPages(response.data.pages || 1);
-    } catch (error) {
-      toast.error("Failed to load sections");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    let active = true; // A slower, older answer must not replace a newer one
+    const load = async () => {
+      setLoading(true);
+      try {
+        const response = await getAdminHomeSectionsApi({ page, limit, sort });
+        if (!active) return;
+        setSections(response.data.sections || response.data);
+        setTotalPages(response.data.pages || 1);
+      } catch {
+        if (active) toast.error("Failed to load sections");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [page, limit, sort, reloadKey]);
 
   const handleCreateOrUpdate = async (formData) => {
     setSubmitting(true);
@@ -62,7 +68,7 @@ export default function AdminHomeSectionsPage() {
       }
       setShowForm(false);
       setEditingSection(null);
-      fetchSections();
+      reload();
     } catch (error) {
       toast.error(error.message || "Failed to save section");
     } finally {
@@ -81,8 +87,8 @@ export default function AdminHomeSectionsPage() {
     try {
       await deleteHomeSectionApi(id);
       toast.success("Section deleted!");
-      fetchSections();
-    } catch (error) {
+      reload();
+    } catch {
       toast.error("Failed to delete section");
     }
   };
@@ -108,6 +114,7 @@ export default function AdminHomeSectionsPage() {
 
       {showForm && (
         <HomeSectionForm
+          key={editingSection?._id || "new"}
           initialData={editingSection}
           onSubmit={handleCreateOrUpdate}
           onCancel={() => {

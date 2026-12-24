@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
+import useDialog from "../../../hooks/useDialog";
 import useCurrency from "../../currency/hooks/useCurrency";
 import { calculateItemPrice, getBundleDiscount, getItemsTotal, groupCartItems } from "../cartPricing";
 import { closeCart, removeFromCart, updateQuantity } from "../cartSlice";
@@ -25,7 +26,7 @@ function CartLine({ item, onNavigate }) {
   return (
     <li className="flex gap-4 py-5">
       <Link to={`/products/${item.productId}`} onClick={onNavigate} className="shrink-0">
-        <img src={item.image} alt={item.name} className="h-28 w-[5.25rem] bg-brand-secondary/30 object-cover" />
+        <img src={item.image} alt={item.name} loading="lazy" className="h-28 w-[5.25rem] bg-brand-secondary/30 object-cover" />
       </Link>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-start justify-between gap-3">
@@ -89,7 +90,7 @@ function BundleLine({ bundle, items, onNavigate }) {
         {items.map((item) => (
           <li key={item.cartItemId}>
             <Link to={`/products/${item.productId}`} onClick={onNavigate} className="group flex items-center gap-3">
-              <img src={item.image} alt="" className="h-16 w-12 shrink-0 bg-brand-secondary/30 object-cover" />
+              <img src={item.image} alt="" loading="lazy" className="h-16 w-12 shrink-0 bg-brand-secondary/30 object-cover" />
               <span className="min-w-0 text-sm text-brand-dark group-hover:text-brand-primary">
                 <span className="block truncate">{item.name}</span>
                 <span className="block text-xs text-neutral-600">{item.color}, {item.size}{item.quantity > 1 && `, quantity ${item.quantity}`}</span>
@@ -114,48 +115,11 @@ export default function CartModal() {
   const { items, isCartOpen } = useSelector((state) => state.cart);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const panelRef = useRef(null);
-  const closeButtonRef = useRef(null);
   const [hasOpened, setHasOpened] = useState(isCartOpen);
   if (isCartOpen && !hasOpened) setHasOpened(true);
 
   const close = useCallback(() => dispatch(closeCart()), [dispatch]);
-
-  // While open: move focus in and keep it there, close on Escape, and stop the
-  // page behind from scrolling. All of it is undone on close.
-  useEffect(() => {
-    if (!isCartOpen) return undefined;
-
-    const previousFocus = document.activeElement;
-    const { overflow, paddingRight } = document.body.style;
-    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-    document.body.style.overflow = "hidden";
-    if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
-    closeButtonRef.current?.focus({ preventScroll: true });
-
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") close();
-      if (event.key !== "Tab") return;
-      const focusable = panelRef.current.querySelectorAll("a[href], button:not(:disabled)");
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = overflow;
-      document.body.style.paddingRight = paddingRight;
-      previousFocus?.focus?.({ preventScroll: true });
-    };
-  }, [isCartOpen, close]);
+  const panelRef = useDialog(isCartOpen, close);
 
   const goTo = (path) => {
     close();
@@ -178,13 +142,14 @@ export default function CartModal() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
+        tabIndex={-1}
         className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-brand-background transition-transform duration-300 ease-out motion-reduce:transition-none ${isCartOpen ? "translate-x-0 shadow-2xl" : "translate-x-full"}`}
       >
         <div className="flex items-center justify-between border-b border-brand-secondary py-4 pl-6 pr-4">
           <h2 id="cart-drawer-title" className="text-2xl font-medium text-brand-dark">
             Your Cart{itemCount > 0 && ` (${itemCount})`}
           </h2>
-          <button ref={closeButtonRef} type="button" onClick={close} aria-label="Close cart" className="flex h-10 w-10 cursor-pointer items-center justify-center text-brand-dark transition-colors hover:text-brand-primary">
+          <button data-autofocus type="button" onClick={close} aria-label="Close cart" className="flex h-10 w-10 cursor-pointer items-center justify-center text-brand-dark transition-colors hover:text-brand-primary">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="h-6 w-6" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>

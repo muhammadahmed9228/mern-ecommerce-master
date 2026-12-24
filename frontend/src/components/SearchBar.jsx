@@ -46,7 +46,7 @@ function ProductResult({ product, to, formatPrice, onClick }) {
   return (
     <Link to={to} onClick={onClick} className="flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-brand-secondary/25 focus-visible:bg-brand-secondary/25 focus-visible:outline-none">
       {product.thumbnail ? (
-        <img src={product.thumbnail} alt="" className="h-16 w-12 shrink-0 bg-brand-secondary/30 object-cover" />
+        <img src={product.thumbnail} alt="" loading="lazy" className="h-16 w-12 shrink-0 bg-brand-secondary/30 object-cover" />
       ) : (
         <div className="h-16 w-12 shrink-0 bg-brand-secondary/30" />
       )}

@@ -1,4 +1,6 @@
-import { DEFAULT_BANK_TRANSFER_DISCOUNT, DEFAULT_CURRENCY_RATES, DEFAULT_FREE_SHIPPING_THRESHOLD, getStoreDefaults } from "../../config/store.config.js";
+import {
+    getDefaultBankTransferDiscount, getDefaultCurrencyRates, getDefaultFreeShippingThreshold, getMarket, getStoreDefaults
+} from "../../config/store.config.js";
 import { getStorePlan, resolveFeatures } from "../../config/features.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { StoreSettings } from "./storeSettings.model.js";
@@ -14,6 +16,13 @@ export const clearSettingsCache = () => {
     cache = null;
 };
 
+// Saved rates only count for the currency they were set for. Those without a
+// baseCurrency are from when every store used rupees.
+const getCurrencyRates = (document) => {
+    const isCurrent = (document?.baseCurrency || "PKR") === getMarket().currency;
+    return { ...getDefaultCurrencyRates(), ...(isCurrent && document?.currencyRates) };
+};
+
 export const getStoreSettings = async () => {
     if (!cache || cache.expiresAt <= Date.now()) {
         const document = await StoreSettings.findOne({ key: "default" }).lean();
@@ -27,10 +36,11 @@ export const getStoreSettings = async () => {
     return {
         storeName: document?.storeName || defaults.storeName,
         supportEmail: document?.supportEmail || defaults.supportEmail,
-        freeShippingThreshold: document?.freeShippingThreshold ?? DEFAULT_FREE_SHIPPING_THRESHOLD,
-        bankTransferDiscount: document?.bankTransferDiscount ?? DEFAULT_BANK_TRANSFER_DISCOUNT,
+        freeShippingThreshold: document?.freeShippingThreshold ?? getDefaultFreeShippingThreshold(),
+        bankTransferDiscount: document?.bankTransferDiscount ?? getDefaultBankTransferDiscount(),
         freeGiftRule: { ...NO_FREE_GIFT, ...document?.freeGiftRule },
-        currencyRates: { ...DEFAULT_CURRENCY_RATES, ...document?.currencyRates },
+        currency: getMarket().currency,
+        currencyRates: getCurrencyRates(document),
         plan,
         features: resolveFeatures(document?.features, plan)
     };

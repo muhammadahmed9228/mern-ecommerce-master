@@ -1,4 +1,6 @@
 import { Resend } from "resend";
+import { maskEmails } from "../utils/maskEmail.js";
+import { formatMoney } from "../utils/money.js";
 import { getSenderAddress, getStoreDefaults } from "../config/store.config.js";
 import { getStoreSettings } from "../modules/settings/settings.service.js";
 import {
@@ -38,14 +40,14 @@ const sendEmail = async (to, compose) => {
         });
 
         if (error) {
-            console.error(`Email sending failed to ${to}:`, error.message);
+            console.error(`Email sending failed to ${maskEmails(to)}:`, maskEmails(error.message));
             return false;
         }
 
-        console.log(`Email sent successfully to ${to} (ID: ${data?.id})`);
+        console.log(`Email sent successfully to ${maskEmails(to)} (ID: ${data?.id})`);
         return true;
     } catch (error) {
-        console.error(`Email sending failed to ${to}:`, error.message);
+        console.error(`Email sending failed to ${maskEmails(to)}:`, maskEmails(error.message));
         // We do NOT throw the error to prevent breaking the main transaction flow
         return false;
     }
@@ -66,7 +68,7 @@ export const sendAdminNewOrderNotification = async (order) => {
     }
     await sendEmail(adminEmail, () => ({
         subject: `New Order Received - #${order.orderNumber}`,
-        html: `<p>A new order (#${escapeHtml(order.orderNumber)}) has been placed by ${escapeHtml(order.customerInfo.name)} for Rs. ${order.pricing.total}.</p>`
+        html: `<p>A new order (#${escapeHtml(order.orderNumber)}) has been placed by ${escapeHtml(order.customerInfo.name)} for ${formatMoney(order.pricing.total)}.</p>`
     }));
 };
 

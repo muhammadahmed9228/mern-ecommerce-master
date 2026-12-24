@@ -8,7 +8,7 @@ const settingsSlice = createSlice({
     freeShippingThreshold: 0,
     bankTransferDiscount: 0,
     freeGift: null, // { minCartAmount, maxQuantityPerOrder, product }
-    currencyRates: null, // What one rupee is worth in each currency
+    currencyRates: null, // What one unit of the store's currency is worth in each currency
     isLoaded: false, // True once the request finishes, even if it failed
   },
   reducers: {

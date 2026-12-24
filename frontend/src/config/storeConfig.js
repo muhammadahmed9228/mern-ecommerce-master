@@ -2,6 +2,8 @@
 // Also imported by vite.config.js and scripts/prerender.mjs, which run in Node,
 // so keep it free of browser APIs and asset imports. (The logo is src/assets/logo.png.)
 // Colors and fonts live in src/index.css.
+import { createMarket } from "./market.js";
+
 const env = import.meta.env ?? globalThis.process?.env ?? {};
 const read = (value, fallback = "") => value?.trim() || fallback;
 
@@ -51,14 +53,8 @@ export const storeConfig = {
     .map((term) => term.trim())
     .filter(Boolean),
 
-  // Market details used by checkout and the policy pages
-  market: {
-    country: "Pakistan",
-    currencySymbol: "Rs.",
-    currencyName: "Pakistani Rupees (PKR)",
-    majorCities: ["Karachi", "Lahore", "Islamabad", "Rawalpindi"],
-    couriers: ["Leopard", "TCS", "Trax"],
-  },
+  // Country, currency, and the cities and couriers named in the policies
+  market: createMarket(env),
 
   footerMenu: [
     { label: "Home page", to: "/" },

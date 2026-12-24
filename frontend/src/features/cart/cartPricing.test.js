@@ -21,3 +21,8 @@ test('normalizeCartItem stores a usable price for the cart', () => {
   assert.equal(item.unitPrice, 1080);
   assert.equal(item.quantity, 2);
 });
+
+test('prices are rounded to two decimals, as the server does when it creates the order', () => {
+  assert.equal(calculateItemPrice({ basePrice: 999, discount: 33 }), 669.33);
+  assert.equal(calculateItemPrice({ basePrice: 19.99, discount: 15 }), 16.99);
+});

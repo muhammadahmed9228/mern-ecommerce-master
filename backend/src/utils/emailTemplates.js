@@ -1,3 +1,5 @@
+import { formatMoney } from "./money.js";
+
 export const escapeHtml = (value) => String(value ?? "")
   .replace(/&/g, "&amp;")
   .replace(/</g, "&lt;")
@@ -23,15 +25,15 @@ export const getOrderConfirmationTemplate = (order, storeName) => `
             <small style="color: #6b7280;">${escapeHtml(item.color)} | Size: ${escapeHtml(item.size)}</small>
           </td>
           <td style="padding: 10px; border: 1px solid #e5e7eb;">${item.quantity}</td>
-          <td style="padding: 10px; border: 1px solid #e5e7eb;">${item.isGift ? "Free gift" : `Rs. ${item.unitPrice}`}</td>
+          <td style="padding: 10px; border: 1px solid #e5e7eb;">${item.isGift ? "Free gift" : formatMoney(item.unitPrice)}</td>
         </tr>
       `).join('')}
     </table>
     
-    <p><strong>Subtotal:</strong> Rs. ${order.pricing.subtotal}</p>
-    ${order.pricing.discount > 0 ? `<p><strong>Discount:</strong> -Rs. ${order.pricing.discount}</p>` : ""}
-    <p><strong>Shipping:</strong> Rs. ${order.pricing.shippingCost}</p>
-    <p><strong>Total:</strong> Rs. ${order.pricing.total} (${escapeHtml(order.paymentMethod)})</p>
+    <p><strong>Subtotal:</strong> ${formatMoney(order.pricing.subtotal)}</p>
+    ${order.pricing.discount > 0 ? `<p><strong>Discount:</strong> ${formatMoney(-order.pricing.discount)}</p>` : ""}
+    <p><strong>Shipping:</strong> ${formatMoney(order.pricing.shippingCost)}</p>
+    <p><strong>Total:</strong> ${formatMoney(order.pricing.total)} (${escapeHtml(order.paymentMethod)})</p>
     
     <p>We will notify you once your order has been shipped.</p>
   </div>

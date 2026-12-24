@@ -1,29 +1,16 @@
 import { ApiError } from "../utils/ApiError.js";
-import { asyncHandler } from "../utils/asyncHandler.js"; // Assuming your asyncHandler is here
-import jwt from "jsonwebtoken";
-import { User } from "../modules/auth/user.model.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { authenticate } from "../modules/auth/session.service.js";
+
+const getAccessToken = (req) => req.cookies?.accessToken || req.header("Authorization")?.replace("Bearer ", "");
 
 export const verifyJWT = asyncHandler(async (req, res, next) => {
-    const token = req.cookies?.accessToken || req.header("Authorization")?.replace("Bearer ", "");
+    const token = getAccessToken(req);
+    if (!token) throw new ApiError(401, "Unauthorized request");
 
-    if (!token) {
-        throw new ApiError(401, "Unauthorized request");
-    }
-
-    try {
-        const decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
-        const user = await User.findById(decodedToken?._id)
-            .select("-password");
-
-        if (!user || decodedToken?.tokenVersion !== user.tokenVersion) {
-            throw new ApiError(401, "Invalid Access Token");
-        }
-
-        req.user = user;
-        next();
-    } catch (error) {
-        throw new ApiError(401, "Invalid Access Token");
-    }
+    req.user = await authenticate(token);
+    if (!req.user) throw new ApiError(401, "Invalid Access Token");
+    next();
 });
 
 export const authorizeAdmin = asyncHandler(async (req, res, next) => {
@@ -33,18 +20,9 @@ export const authorizeAdmin = asyncHandler(async (req, res, next) => {
     next();
 });
 
+// Guests, and anyone whose session has ended, continue without req.user
 export const optionalAuth = asyncHandler(async (req, res, next) => {
-    const token = req.cookies?.accessToken || req.header("Authorization")?.replace("Bearer ", "");
-    
-    if (token) {
-        try {
-            const decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
-            const user = await User.findById(decodedToken?._id)
-                .select("-password");
-            if (user) req.user = user;
-        } catch (error) {
-            // Silently fail for guests with expired/invalid tokens
-        }
-    }
+    const user = await authenticate(getAccessToken(req));
+    if (user) req.user = user;
     next();
 });

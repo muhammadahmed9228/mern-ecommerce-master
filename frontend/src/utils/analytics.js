@@ -119,7 +119,7 @@ const toGoogle = (items, value) => ({
   })),
 });
 
-// Turns cart or order lines into the shape used below. Prices are in rupees.
+// Turns cart or order lines into the shape used below. Prices are in the store's currency.
 export const toTrackedItems = (lines) => lines.map(({ productId, name, color, size, unitPrice, quantity }) => ({
   id: String(productId),
   name,

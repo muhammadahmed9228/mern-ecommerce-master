@@ -1,4 +1,5 @@
 import { storeConfig } from "./storeConfig.js";
+import { calculateItemPrice } from "../features/cart/cartPricing.js";
 
 // Page metadata shared by the React pages and scripts/prerender.mjs, so the
 // prerendered HTML and the hydrated page always agree.
@@ -22,6 +23,34 @@ export const getProductSeo = (product) => ({
   title: `${product.name} | ${name}`,
   description: `${product.name} from ${product.collectionRef?.name || product.collection?.name || name}. ${product.description || "Discover thoughtful craftsmanship and lasting style."}`,
 });
+
+// Structured data for search engines: https://schema.org/Product
+export const getProductJsonLd = (product) => {
+  const isAvailable = product.customSizing?.enabled || product.variants?.some(({ sizes }) => sizes?.some(({ stock }) => stock > 0));
+  const images = [product.thumbnail, ...(product.variants || []).flatMap((variant) => variant.images || [])].map((image) => image?.url).filter(Boolean);
+  const url = `${storeConfig.siteUrl}/products/${product._id}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: product.description || getProductSeo(product).description,
+    image: [...new Set(images)],
+    brand: { "@type": "Brand", name },
+    ...(product.category?.name && { category: product.category.name }),
+    url,
+    offers: {
+      "@type": "Offer",
+      url,
+      price: calculateItemPrice(product).toFixed(2),
+      priceCurrency: storeConfig.market.currency,
+      availability: `https://schema.org/${isAvailable ? "InStock" : "OutOfStock"}`,
+      itemCondition: "https://schema.org/NewCondition",
+    },
+  };
+};
+
+// Safe inside a script tag, whatever the product's text contains
+export const toJsonLdText = (data) => JSON.stringify(data).replace(/</g, "\\u003c");
 
 export const getCategorySeo = (category) => ({
   title: `${category.name} | ${name}`,
