@@ -4,15 +4,19 @@ import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { User } from "../auth/user.model.js";
 import crypto from "crypto";
-import axios from "axios";
 import jwt from "jsonwebtoken";
 import { sendEmailVerificationEmail, sendPasswordResetEmail } from "../../services/email.service.js";
-import { createCsrfToken } from "../../middleware/csrf.middleware.js";
+import { assertHuman } from "../../services/turnstile.service.js";
+import { createCsrfToken, isCsrfToken } from "../../middleware/csrf.middleware.js";
+import { getCookieOptions, getTokenCookieOptions } from "../../config/cookies.js";
+import { isEmail } from "../../utils/validate.js";
 import {
     hashRefreshToken,
     MIN_PASSWORD_LENGTH,
     refreshTokenMatches,
 } from "./auth.security.js";
+
+const RESET_EMAIL_COOLDOWN = 2 * 60 * 1000; // Per account
 
 const generateAccessAndRefreshTokens = async (userId) => {
     try {
@@ -30,52 +34,24 @@ const generateAccessAndRefreshTokens = async (userId) => {
     }
 };
 
-const cookieOptions = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
-};
-
-const csrfCookieOptions = {
-    secure: cookieOptions.secure,
-    sameSite: cookieOptions.sameSite,
-    httpOnly: false,
-};
-
 const clearAuthCookies = (res) => res
-    .clearCookie("accessToken", cookieOptions)
-    .clearCookie("refreshToken", cookieOptions);
+    .clearCookie("accessToken", getCookieOptions())
+    .clearCookie("refreshToken", getCookieOptions());
 
 export const getCsrfToken = asyncHandler(async (req, res) => {
-    const csrfToken = createCsrfToken();
+    // Every tab shares the cookie, so a new token would break the other tabs
+    const csrfToken = isCsrfToken(req.cookies?.csrfToken) ? req.cookies.csrfToken : createCsrfToken();
 
     return res
         .status(200)
-        .cookie("csrfToken", csrfToken, csrfCookieOptions)
+        .cookie("csrfToken", csrfToken, { ...getCookieOptions(), httpOnly: false })
         .json(new ApiResponse(200, { csrfToken }, "CSRF token issued successfully"));
 });
 
 export const registerUser = asyncHandler(async (req, res) => {
     const { name, email, password, phone, turnstileToken } = req.body;
 
-    if (!turnstileToken) {
-        return res.status(400).json({ message: "Security token is missing." });
-    }
-
-    try {
-        // The user prompt said 'https://cloudflare.com', but the actual endpoint for Turnstile is this one.
-        // Using the standard Turnstile endpoint to ensure it works correctly.
-        const turnstileRes = await axios.post("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-            secret: process.env.TURNSTILE_SECRET_KEY,
-            response: turnstileToken
-        });
-
-        if (!turnstileRes.data.success) {
-            return res.status(400).json({ message: "Security verification failed. Automated request blocked. Refresh & try again." });
-        }
-    } catch (error) {
-        return res.status(400).json({ message: "Security verification failed. Automated request blocked. Refresh & try again." });
-    }
+    await assertHuman(turnstileToken);
 
     if (!name?.trim() || !email?.trim() || !password) {
         throw new ApiError(400, "Name, email, and password are required");
@@ -104,7 +80,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     await sendEmailVerificationEmail(user.email, verificationToken);
 
     const createdUser = await User.findById(user._id)
-        .select("-password -refreshToken -refreshTokenHash -emailVerificationToken -emailVerificationExpiry");
+        .select("-password");
 
     if (!createdUser) {
         throw new ApiError(500, "Something went wrong while registering the user");
@@ -118,22 +94,7 @@ export const registerUser = asyncHandler(async (req, res) => {
 export const loginUser = asyncHandler(async (req, res) => {
     const { email, password, turnstileToken } = req.body;
 
-    if (!turnstileToken) {
-        return res.status(400).json({ message: "Security token is missing." });
-    }
-
-    try {
-        const turnstileRes = await axios.post("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-            secret: process.env.TURNSTILE_SECRET_KEY,
-            response: turnstileToken
-        });
-
-        if (!turnstileRes.data.success) {
-            return res.status(400).json({ message: "Security verification failed. Refresh & try again." });
-        }
-    } catch (error) {
-        return res.status(400).json({ message: "Security verification failed. Refresh & try again." });
-    }
+    await assertHuman(turnstileToken);
 
     if (!email?.trim() || !password) {
         throw new ApiError(400, "Email and password are required");
@@ -159,12 +120,12 @@ export const loginUser = asyncHandler(async (req, res) => {
     const { accessToken, refreshToken } = await generateAccessAndRefreshTokens(user._id);
 
     const loggedInUser = await User.findById(user._id)
-        .select("-password -refreshToken -refreshTokenHash");
+        .select("-password");
 
     return res
         .status(200)
-        .cookie("accessToken", accessToken, cookieOptions)
-        .cookie("refreshToken", refreshToken, cookieOptions)
+        .cookie("accessToken", accessToken, getTokenCookieOptions(accessToken))
+        .cookie("refreshToken", refreshToken, getTokenCookieOptions(refreshToken))
         .json(
             new ApiResponse(
                 200,
@@ -206,8 +167,8 @@ export const logoutUser = asyncHandler(async (req, res) => {
 
     return res
         .status(200)
-        .clearCookie("accessToken", cookieOptions)
-        .clearCookie("refreshToken", cookieOptions)
+        .clearCookie("accessToken", getCookieOptions())
+        .clearCookie("refreshToken", getCookieOptions())
         .json(new ApiResponse(200, {}, "User logged out successfully"));
 });
 
@@ -232,7 +193,7 @@ export const refreshAccessToken = asyncHandler(async (req, res) => {
             .json(new ApiResponse(401, null, "Invalid or expired refresh token"));
     }
 
-    const user = await User.findById(decodedToken?._id);
+    const user = await User.findById(decodedToken?._id).select("+refreshToken +refreshTokenHash");
     if (!user || !refreshTokenMatches(refreshToken, user)) {
         return clearAuthCookies(res)
             .status(401)
@@ -243,12 +204,12 @@ export const refreshAccessToken = asyncHandler(async (req, res) => {
         await generateAccessAndRefreshTokens(user._id);
 
     const loggedInUser = await User.findById(user._id)
-        .select("-password -refreshToken -refreshTokenHash");
+        .select("-password");
 
     return res
         .status(200)
-        .cookie("accessToken", newAccessToken, cookieOptions)
-        .cookie("refreshToken", newRefreshToken, cookieOptions)
+        .cookie("accessToken", newAccessToken, getTokenCookieOptions(newAccessToken))
+        .cookie("refreshToken", newRefreshToken, getTokenCookieOptions(newRefreshToken))
         .json(
             new ApiResponse(
                 200,
@@ -319,7 +280,7 @@ export const updateAccountDetails = asyncHandler(async (req, res) => {
             },
         },
         { new: true, runValidators: true }
-    ).select("-password -refreshToken -refreshTokenHash");
+    ).select("-password");
 
     return res
         .status(200)
@@ -327,26 +288,24 @@ export const updateAccountDetails = asyncHandler(async (req, res) => {
 });
 
 export const forgotPassword = asyncHandler(async (req, res) => {
-    const { email } = req.body;
+    const { email, turnstileToken } = req.body || {};
+    const normalizedEmail = String(email ?? "").trim().toLowerCase();
+    if (!isEmail(normalizedEmail)) throw new ApiError(400, "Enter a valid email address");
+    await assertHuman(turnstileToken);
 
-    if (!email) {
-        throw new ApiError(400, "Email is required");
+    const user = await User.findOne({ email: normalizedEmail });
+    if (user) {
+        const resetToken = user.createPasswordResetToken();
+        const { forgotPasswordToken, forgotPasswordExpiry } = user;
+        // Only matches when no link was sent in the last few minutes, so an
+        // inbox can't be flooded and a link that was just sent keeps working.
+        const { modifiedCount } = await User.updateOne(
+            { _id: user._id, forgotPasswordExpiry: { $not: { $gt: new Date(forgotPasswordExpiry - RESET_EMAIL_COOLDOWN) } } },
+            { $set: { forgotPasswordToken, forgotPasswordExpiry } }
+        );
+        // Not awaited: the wait would show that the account exists
+        if (modifiedCount === 1) sendPasswordResetEmail(user.email, resetToken);
     }
-
-    const user = await User.findOne({ email });
-
-    // We do not throw an error if user is not found to prevent email enumeration attacks
-    if (!user) {
-        return res
-            .status(200)
-            .json(new ApiResponse(200, null, "If an account exists, a password reset email has been sent."));
-    }
-
-    const resetToken = user.createPasswordResetToken();
-    await user.save({ validateBeforeSave: false });
-
-    // PHASE 12: Send Password Reset Email
-    await sendPasswordResetEmail(user.email, resetToken);
 
     return res.status(200).json(
         new ApiResponse(200, null, "If an account exists, a password reset email has been sent.")
@@ -395,9 +354,9 @@ export const resendVerificationEmail = asyncHandler(async (req, res) => {
 
 export const resetPassword = asyncHandler(async (req, res) => {
     const { resetToken } = req.params;
-    const { newPassword } = req.body;
+    const { newPassword } = req.body || {};
 
-    if (!newPassword) {
+    if (!newPassword || typeof newPassword !== "string") {
         throw new ApiError(400, "New password is required");
     }
 
@@ -421,6 +380,10 @@ export const resetPassword = asyncHandler(async (req, res) => {
     }
 
     user.password = newPassword;
+    // The link was sent to this address, so opening it proves who owns it
+    user.isEmailVerified = true;
+    user.emailVerificationToken = undefined;
+    user.emailVerificationExpiry = undefined;
     user.forgotPasswordToken = undefined;
     user.forgotPasswordExpiry = undefined;
     user.refreshToken = undefined;
@@ -452,7 +415,9 @@ export const googleLogin = asyncHandler(async (req, res) => {
         });
 
         // 2. Extract the user's details from the verified token
-        const { email, name, picture, sub: googleId } = ticket.getPayload();
+        const { email: googleEmail, email_verified: isGoogleEmailVerified, name, picture, sub: googleId } = ticket.getPayload();
+        if (!isGoogleEmailVerified) throw new Error("The Google account's email address is not verified");
+        const email = googleEmail.toLowerCase();
 
         // 3. Check if the user already exists in your database
         let user = await User.findOne({ email });
@@ -468,6 +433,21 @@ export const googleLogin = asyncHandler(async (req, res) => {
                 isEmailVerified: true 
             });
         } else if (!user.googleId) {
+            // Nobody has proven they own this email yet, so whoever registered
+            // it may be someone else. Drop everything they set, or their
+            // password would open the real owner's account.
+            if (user.isEmailVerified === false) {
+                user.name = name;
+                user.phone = undefined;
+                user.password = undefined;
+                user.refreshToken = undefined;
+                user.refreshTokenHash = undefined;
+                user.emailVerificationToken = undefined;
+                user.emailVerificationExpiry = undefined;
+                user.forgotPasswordToken = undefined;
+                user.forgotPasswordExpiry = undefined;
+                user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+            }
             // If they signed up manually before, link their Google account now
             user.googleId = googleId;
             if (!user.avatar) user.avatar = picture;
@@ -483,12 +463,12 @@ export const googleLogin = asyncHandler(async (req, res) => {
 
         // Remove sensitive info before sending response
         const loggedInUser = await User.findById(user._id)
-            .select("-password -refreshToken -refreshTokenHash");
+            .select("-password");
 
         return res
             .status(200)
-            .cookie("accessToken", accessToken, cookieOptions)
-            .cookie("refreshToken", refreshToken, cookieOptions)
+            .cookie("accessToken", accessToken, getTokenCookieOptions(accessToken))
+            .cookie("refreshToken", refreshToken, getTokenCookieOptions(refreshToken))
             .json(
                 new ApiResponse(
                     200,

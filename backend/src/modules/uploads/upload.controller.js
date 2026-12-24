@@ -2,8 +2,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { imagekit } from "../../config/imagekit.js";
-
-const getTransformedImageUrl = (url) => `${url}?tr=w-1000,q-80`;
+import { uploadImageKitFile } from "../../services/imagekit.service.js";
 
 export const uploadImage = asyncHandler(async (req, res) => {
     if (!req.file) {
@@ -11,17 +10,8 @@ export const uploadImage = asyncHandler(async (req, res) => {
     }
     
     try {
-        const response = await imagekit.upload({
-            file: req.file.buffer, // Provided by multer.memoryStorage
-            fileName: req.file.originalname,
-            folder: "/qala/products", // Optional: organizes new uploads in ImageKit dashboard
-        });
-
-        return res.status(200).json(new ApiResponse(200, {
-            url: getTransformedImageUrl(response.url),
-            fileId: response.fileId,
-            name: response.name
-        }, "Image uploaded successfully"));
+        const image = await uploadImageKitFile(req.file);
+        return res.status(200).json(new ApiResponse(200, image, "Image uploaded successfully"));
     } catch (error) {
         console.error("ImageKit Upload Error:", error);
         throw new ApiError(500, "Image upload failed");

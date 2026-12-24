@@ -7,14 +7,16 @@ import {
     updateOrderStatus, 
     deleteOrder 
 } from "./order.controller.js";
-import { getShippingOptions, updateOrderFulfillment } from "./order.controller.js";
+import { getShippingOptions, trackOrder, updateOrderFulfillment } from "./order.controller.js";
 import { optionalAuth, verifyJWT, authorizeAdmin } from "../../middleware/auth.middleware.js";
+import { createOrderLimiter, trackOrderLimiter } from "../../middleware/rateLimiter.middleware.js";
 
 const router = Router();
 
 // Guest / Mixed route
-router.route("/").post(optionalAuth, createOrder);
+router.route("/").post(createOrderLimiter, optionalAuth, createOrder);
 router.get("/shipping-options", getShippingOptions);
+router.post("/track", trackOrderLimiter, trackOrder);
 
 // Protected Customer Routes
 router.use(verifyJWT);

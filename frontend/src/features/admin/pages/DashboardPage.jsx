@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { formatPrice } from "../../../utils/formatPrice";
+import { getStockWarning } from "../orderDetails";
 import { getDashboardStatsApi, getAdminOrdersApi, updateOrderStatusApi, deleteOrderApi } from "../api/adminApi";
 import Pagination from "../components/Pagination";
 import ActionIcon from "../components/ActionIcon";
@@ -64,8 +66,10 @@ export default function DashboardPage() {
     }
 
     try {
-      await updateOrderStatusApi(orderId, newStatus);
+      const { data } = await updateOrderStatusApi(orderId, newStatus);
       toast.success("Order status updated!");
+      const stockWarning = getStockWarning(data);
+      if (stockWarning) toast.warn(stockWarning, { autoClose: false });
       fetchOrders(); // Refresh table
     } catch (error) {
       toast.error(error.message || "Failed to update status");
@@ -73,13 +77,13 @@ export default function DashboardPage() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this order?")) return;
+    if (!window.confirm("Delete this cancelled order for good? Its record can't be brought back.")) return;
     try {
       await deleteOrderApi(id);
       toast.success("Order deleted successfully");
       fetchOrders();
     } catch (error) {
-      toast.error("Failed to delete order");
+      toast.error(error.message || "Failed to delete order");
     }
   };
 
@@ -102,7 +106,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
           <StatCard 
             title="Total Revenue" 
-            value={`Rs. ${statsData.revenue.toLocaleString()}`} 
+            value={formatPrice(statsData.revenue)} 
             subtitle="From delivered orders" 
           />
           <StatCard 
@@ -139,7 +143,7 @@ export default function DashboardPage() {
               </svg>
               <span>{showFilters ? "Hide Filters" : "Filters"}</span>
             </button>
-            <button type="button" onClick={() => navigate("/admin/orders")} className="rounded bg-qala-espresso px-4 py-2 text-sm font-semibold text-white transition hover:bg-qala-bronze">
+            <button type="button" onClick={() => navigate("/admin/orders")} className="rounded bg-brand-dark px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-primary">
               View All Orders
             </button>
           </div>
@@ -166,6 +170,7 @@ export default function DashboardPage() {
                   <option value="Confirmed">Confirmed</option>
                   <option value="Processing">Processing</option>
                   <option value="Shipped">Shipped</option>
+                  <option value="Out for Delivery">Out for Delivery</option>
                   <option value="Delivered">Delivered</option>
                   <option value="Cancelled">Cancelled</option>
                 </select>
@@ -212,12 +217,12 @@ export default function DashboardPage() {
                         </td>
                         <td className="px-6 py-4">
                           <div className="font-semibold text-neutral-900">
-                            Rs. {order.pricing?.total?.toLocaleString() ?? 0}
+                            {formatPrice(order.pricing?.total)}
                           </div>
                           <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
                             {order.paymentMethod === "BANK_TRANSFER" ? (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                                Bank (-Rs. 100)
+                                Bank (-{formatPrice(100)})
                               </span>
                             ) : (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium">
@@ -243,14 +248,15 @@ export default function DashboardPage() {
                             <option value="Confirmed">Confirmed</option>
                             <option value="Processing">Processing</option>
                             <option value="Shipped">Shipped</option>
+                            <option value="Out for Delivery">Out for Delivery</option>
                             <option value="Delivered">Delivered</option>
                             <option value="Cancelled">Cancelled</option>
                           </select>
                         </td>
                         <td className="px-6 py-4">
-                          <button onClick={() => handleDelete(order._id)} className="text-red-600 hover:underline text-xs">
+                          {order.status === "Cancelled" && <button onClick={() => handleDelete(order._id)} className="text-red-600 hover:underline text-xs">
                             <ActionIcon type="delete" label="Delete" />
-                          </button>
+                          </button>}
                         </td>
                       </tr>
                     ))

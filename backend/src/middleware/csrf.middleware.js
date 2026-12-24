@@ -15,6 +15,8 @@ const secureTokenMatch = (left, right) => {
 
 export const createCsrfToken = () => crypto.randomBytes(32).toString("hex");
 
+export const isCsrfToken = (value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+
 export const verifyCsrfToken = (req, res, next) => {
     if (SAFE_METHODS.has(req.method)) {
         return next();

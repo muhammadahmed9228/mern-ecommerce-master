@@ -1,7 +1,13 @@
 import { useState, useEffect } from "react";
 import ImageUploader from "./ImageUploader";
 import VariantImageUploader from "./VariantImageUploader";
-import { getAdminCollectionsApi } from "../api/adminApi";
+import { toast } from "react-toastify";
+import { storeConfig } from "../../../config/storeConfig";
+import { getAdminCategoriesApi, getAdminCollectionsApi } from "../api/adminApi";
+import { applyCurrentStock, withExpectedStock } from "../productStock";
+import { toIndentedList } from "../../categories/categoryTree";
+
+const { currencySymbol } = storeConfig.market;
 
 export default function ProductForm({
   onSubmit,
@@ -9,6 +15,7 @@ export default function ProductForm({
   initialData = null,
 }) {
   const [collections, setCollections] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [measurementInput, setMeasurementInput] = useState(""); // For adding custom measurements
 
   const [formData, setFormData] = useState({
@@ -21,6 +28,7 @@ export default function ProductForm({
     isFeatured: false,
     thumbnail: null,
     collectionRef: "",
+    category: "",
     sizeChartImage: null, // NEW
     customSizing: {
       // NEW
@@ -45,6 +53,20 @@ export default function ProductForm({
     fetchCollections();
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    getAdminCategoriesApi()
+      .then(({ data }) => {
+        if (active) setCategories(toIndentedList(data.categories));
+      })
+      .catch(() => {
+        if (active) toast.error("Categories couldn't be loaded");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Pre-fill form if editing
   useEffect(() => {
     if (initialData) {
@@ -59,6 +81,7 @@ export default function ProductForm({
         thumbnail: initialData.thumbnail || null,
         collectionRef:
           initialData.collectionRef?._id || initialData.collectionRef || "",
+        category: initialData.category?._id || initialData.category || "",
         sizeChartImage: initialData.sizeChartImage || null,
         customSizing: {
           enabled: initialData.customSizing?.enabled || false,
@@ -71,10 +94,10 @@ export default function ProductForm({
       // Clean up priceVariation if it still exists in old variant data
       const cleanedVariants = (initialData.variants || []).map((variant) => ({
         ...variant,
-        sizes: variant.sizes.map((size) => {
+        sizes: withExpectedStock(variant.sizes.map((size) => {
           const { priceVariation, ...restSize } = size;
           return restSize;
-        }),
+        })),
       }));
       setVariants(cleanedVariants);
     }
@@ -183,9 +206,11 @@ export default function ProductForm({
     setVariants(updated);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    onSubmit({ ...formData, variants });
+    // Resolves to the stock on the server if that changed while editing
+    const currentStock = await onSubmit({ ...formData, variants });
+    if (currentStock) setVariants((shown) => applyCurrentStock(shown, currentStock));
   };
 
   return (
@@ -238,7 +263,7 @@ export default function ProductForm({
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
           <div>
             <label className="block text-sm font-medium mb-1">
-              Base Price (Rs.)
+              Base Price ({currencySymbol})
             </label>
             <input
               type="number"
@@ -263,6 +288,23 @@ export default function ProductForm({
               onChange={handleBasicChange}
               className="w-full px-3 py-2 border rounded-md"
             />
+          </div>
+          <div>
+            <label htmlFor="product-category" className="block text-sm font-medium mb-1">Category</label>
+            <select
+              id="product-category"
+              name="category"
+              value={formData.category}
+              onChange={handleBasicChange}
+              className="w-full px-3 py-2 border rounded-md bg-white"
+            >
+              <option value="">-- None --</option>
+              {categories.map(({ _id, name, depth, isActive }) => (
+                <option key={_id} value={_id}>
+                  {"\u00a0\u00a0\u00a0".repeat(depth)}{name}{!isActive && " (hidden)"}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1">Collection</label>
@@ -345,7 +387,7 @@ export default function ProductForm({
           <div className="space-y-4 pt-2">
             <div className="w-full md:w-1/3">
               <label className="block text-sm font-medium mb-1">
-                Custom Size Surcharge (Rs.)
+                Custom Size Surcharge ({currencySymbol})
               </label>
               <input
                 type="number"

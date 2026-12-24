@@ -22,7 +22,7 @@ const originalAxiosPost = axios.post;
 
 test.before(async () => {
     mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    await mongoose.connect(mongo.getUri(), { dbName: "qala-e2e" });
+    await mongoose.connect(mongo.getUri(), { dbName: "store-e2e" });
     await Promise.all([User.init(), Product.init(), Order.init(), Coupon.init()]);
 
     axios.post = async (url) => {
@@ -78,7 +78,7 @@ const createOrderPayload = (product, overrides = {}) => ({
     customerInfo: {
         name: "E2E Customer",
         email: "customer@example.com",
-        phone: "03322363113"
+        phone: "03001234567"
     },
     shippingInfo: {
         address: "1 Test Street",
@@ -91,7 +91,7 @@ const createOrderPayload = (product, overrides = {}) => ({
         city: "Lahore",
         postalCode: "54000",
         country: "Pakistan",
-        phone: "03322363113"
+        phone: "03001234567"
     },
     items: [{
         productId: product._id.toString(),
@@ -220,4 +220,21 @@ test("refresh rotates HTTP-only cookies without returning tokens in JSON", async
     assert.equal(response.body.data.refreshToken, undefined);
     assert.ok(response.headers["set-cookie"].some((cookie) => cookie.startsWith("accessToken=")));
     assert.ok(response.headers["set-cookie"].some((cookie) => cookie.startsWith("refreshToken=")));
+});
+
+test("delivery is free from the threshold, judged on the server's own subtotal", async () => {
+    const product = await createProduct(20);
+    const order = async (quantity, overrides = {}) => {
+        const payload = createOrderPayload(product, overrides);
+        payload.items[0] = { ...payload.items[0], quantity, unitPrice: 99999, price: 99999 };
+        return (await placeOrder(payload)).body.data;
+    };
+
+    const below = await order(4);
+    assert.equal(below.pricing.shippingCost, 250);
+    assert.equal(below.pricing.total, 4250);
+
+    const reached = await order(5);
+    assert.equal(reached.pricing.shippingCost, 0);
+    assert.equal(reached.pricing.total, 5000);
 });

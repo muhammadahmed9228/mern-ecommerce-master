@@ -12,7 +12,7 @@ function savePosition(key, scrollY) {
   if (!key) return;
   inMemoryScrollPositions.set(key, scrollY);
   try {
-    sessionStorage.setItem(`qala_scroll_${key}`, String(scrollY));
+    sessionStorage.setItem(`store_scroll_${key}`, String(scrollY));
   } catch {
     // ignore
   }
@@ -24,7 +24,7 @@ function getPosition(key) {
     return inMemoryScrollPositions.get(key);
   }
   try {
-    const saved = sessionStorage.getItem(`qala_scroll_${key}`);
+    const saved = sessionStorage.getItem(`store_scroll_${key}`);
     if (saved !== null) {
       const num = Number(saved);
       return Number.isNaN(num) ? 0 : num;
@@ -194,7 +194,7 @@ export default function ScrollToTop() {
       onClick={handleScrollToTop}
       aria-label="Scroll to top"
       title="Scroll to top"
-      className="fixed bottom-24 right-6 z-[9998] flex h-12 w-12 items-center justify-center rounded-full border border-qala-bronze/60 bg-transparent text-qala-bronze shadow-sm transition hover:border-qala-bronze hover:text-qala-espresso hover:shadow-md"
+      className="fixed bottom-[calc(24*0.25rem+var(--bottom-bar,0px))] right-6 z-[9998] flex h-12 w-12 items-center justify-center rounded-full border border-brand-primary/60 bg-transparent text-brand-primary shadow-sm transition hover:border-brand-primary hover:text-brand-dark hover:shadow-md"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"

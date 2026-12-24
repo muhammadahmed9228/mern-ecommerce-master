@@ -1,9 +1,11 @@
 import { useState, useEffect } from "react";
 import { getProductsApi } from "../api/productsApi";
 import ProductCard from "../components/ProductCard";
+import CategoryFilter from "../../categories/components/CategoryFilter";
 import { toast } from "react-toastify";
 import { useSearchParams } from "react-router-dom";
 import SEO from "../../../components/SEO";
+import { pageSeo } from "../../../config/seo";
 
 const PRODUCTS_PER_PAGE = 8;
 
@@ -24,6 +26,7 @@ export default function ProductsPage() {
   const [filters, setFilters] = useState({
     search: initialSearch,
     sort: initialSort,
+    category: searchParams.get("category") || "",
   });
 
   useEffect(() => {
@@ -75,11 +78,12 @@ export default function ProductsPage() {
   useEffect(() => {
     const urlSearch = searchParams.get("search") || "";
     const urlSort = searchParams.get("sort") || "createdAt";
+    const urlCategory = searchParams.get("category") || "";
 
     setFilters((prev) => {
       // Only update state if URL params actually differ from current state to prevent infinite loops
-      if (prev.search !== urlSearch || prev.sort !== urlSort) {
-        return { search: urlSearch, sort: urlSort };
+      if (prev.search !== urlSearch || prev.sort !== urlSort || prev.category !== urlCategory) {
+        return { search: urlSearch, sort: urlSort, category: urlCategory };
       }
       return prev;
     });
@@ -100,11 +104,17 @@ export default function ProductsPage() {
     setSearchParams(searchParams);
   };
 
+  // The effect above picks the change up from the URL
+  const handleCategoryChange = (category) => {
+    if (category) searchParams.set("category", category);
+    else searchParams.delete("category");
+    setSearchParams(searchParams);
+  };
+
   return (
     <div className="py-8">
       <SEO
-        title="Shop Eastern Wear | Qala"
-        description="Explore Qala's collection of refined Eastern wear, timeless silhouettes, and contemporary handcrafted styles."
+        {...pageSeo.products}
         canonicalPath="/products"
       />
       <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
@@ -124,6 +134,8 @@ export default function ProductsPage() {
           </select>
         </div>
       </div>
+
+      <CategoryFilter value={filters.category} onChange={handleCategoryChange} className="mb-8" />
 
       {loading ? (
         <div className="text-center py-20 text-neutral-500">

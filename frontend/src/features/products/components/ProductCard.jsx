@@ -1,6 +1,9 @@
 import { Link } from "react-router-dom";
+import useCurrency from "../../currency/hooks/useCurrency";
+import WishlistButton from "../../wishlist/components/WishlistButton";
 
 export default function ProductCard({ product }) {
+  const { formatPrice } = useCurrency();
   // Calculate price if discount exists
   const finalPrice = product.discount
     ? product.basePrice - product.basePrice * (product.discount / 100)
@@ -10,8 +13,9 @@ export default function ProductCard({ product }) {
   const variantCount = product.variants?.length || 0;
 
   return (
-    <Link to={`/products/${product._id}`} className="group block">
-      <div className="relative mb-4 aspect-[3/4] overflow-hidden bg-qala-champagne/30">
+    <div className="group relative">
+      <Link to={`/products/${product._id}`} className="block">
+      <div className="relative mb-4 aspect-[3/4] overflow-hidden bg-brand-secondary/30">
         {/* Product Thumbnail */}
         {product.thumbnail?.url ? (
           <img
@@ -26,14 +30,14 @@ export default function ProductCard({ product }) {
         )}
 
         {product.discount > 0 && (
-          <div className="absolute left-3 top-3 bg-qala-espresso px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
+          <div className="absolute left-3 top-3 bg-brand-dark px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white">
             -{product.discount}%
           </div>
         )}
 
         {/* NEW: Color Count Badge (Bottom Left) */}
         {variantCount > 1 && (
-          <span className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 bg-qala-espresso/75 px-2 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+          <span className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 bg-brand-dark/75 px-2 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm">
             {/* Tiny color wheel indicator */}
             <span
               className="w-2.5 h-2.5 rounded-full shadow-inner"
@@ -47,19 +51,21 @@ export default function ProductCard({ product }) {
         )}
       </div>
 
-      <h3 className="truncate text-sm font-medium text-qala-ink transition-colors group-hover:text-qala-bronze">
+      <h3 className="truncate text-sm font-medium text-brand-text transition-colors group-hover:text-brand-primary">
         {product.name}
       </h3>
       <div className="mt-1 flex items-center space-x-2">
-        <span className="text-sm font-medium text-qala-bronze">
-          Rs. {finalPrice.toLocaleString()}
+        <span className="text-sm font-medium text-brand-primary">
+          {formatPrice(finalPrice)}
         </span>
         {product.discount > 0 && (
           <span className="text-xs text-neutral-500 line-through">
-            Rs. {product.basePrice.toLocaleString()}
+            {formatPrice(product.basePrice)}
           </span>
         )}
       </div>
-    </Link>
+      </Link>
+      <WishlistButton product={product} className="absolute right-2 top-2 z-10 h-10 w-10 rounded-full bg-brand-background/90" />
+    </div>
   );
 }

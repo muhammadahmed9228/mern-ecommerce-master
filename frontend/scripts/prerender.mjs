@@ -1,24 +1,30 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDirectory, "..");
 const distDirectory = path.join(projectRoot, "dist");
 
-const readLocalEnv = async () => {
-  try {
-    const content = await fs.readFile(path.join(projectRoot, ".env"), "utf8");
-    for (const line of content.split(/\r?\n/)) {
-      const match = line.match(/^([A-Z][A-Z0-9_]*)=(.*)$/);
-      if (match && process.env[match[1]] === undefined) {
-        process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, "");
-      }
-    }
-  } catch {
-    // Production build environments normally provide these variables directly.
-  }
-};
+// Load the same .env files as the Vite build. storeConfig reads process.env, so
+// this must happen before it is imported.
+Object.assign(process.env, loadEnv("production", projectRoot, ["VITE_", "PRERENDER_"]));
+const { storeConfig } = await import("../src/config/storeConfig.js");
+const { pageSeo, getProductSeo, getCollectionSeo, getCategorySeo } = await import("../src/config/seo.js");
+
+const siteUrl = storeConfig.siteUrl;
+const apiBaseUrl = (process.env.PRERENDER_API_BASE_URL || process.env.VITE_API_BASE_URL || "http://localhost:4000/api/v1").replace(/\/$/, "");
+const template = await fs.readFile(path.join(distDirectory, "index.html"), "utf8");
+// Vite hashes the logo's filename, so take its path from the built page.
+const defaultImage = template.match(/<link[^>]*rel="icon"[^>]*href="([^"]+)"/i)?.[1] || "/favicon.svg";
+
+if (/^[123]x0+/.test(storeConfig.turnstileSiteKey)) {
+  console.warn("VITE_TURNSTILE_SITE_KEY is missing or a Cloudflare test key: replace it before going live, or login and checkout will fail.");
+}
+if (!process.env.VITE_SITE_URL) {
+  console.warn(`VITE_SITE_URL is not set: SEO URLs will point to ${siteUrl}`);
+}
 
 const escapeHtml = (value) => String(value || "")
   .replace(/&/g, "&amp;")
@@ -35,10 +41,10 @@ const truncate = (value, maxLength) => {
 };
 
 const absoluteUrl = (value, siteUrl) => {
-  if (!value) return `${siteUrl}/src/assets/logo.jpeg`;
-  return /^https?:\/\//i.test(value)
-    ? value
-    : `${siteUrl}${value.startsWith("/") ? value : `/${value}`}`;
+  const url = value || defaultImage;
+  return /^https?:\/\//i.test(url)
+    ? url
+    : `${siteUrl}${url.startsWith("/") ? url : `/${url}`}`;
 };
 
 const buildHead = ({ title, description, canonicalPath, image, type = "website", noindex = false, siteUrl }) => {
@@ -47,6 +53,7 @@ const buildHead = ({ title, description, canonicalPath, image, type = "website",
   const canonicalUrl = `${siteUrl}${canonicalPath}`;
   const imageUrl = absoluteUrl(image, siteUrl);
 
+  // main.jsx removes the marked tags once the app takes over
   return [
     `<title>${escapeHtml(safeTitle)}</title>`,
     `<meta name="description" content="${escapeHtml(safeDescription)}">`,
@@ -56,29 +63,42 @@ const buildHead = ({ title, description, canonicalPath, image, type = "website",
     `<meta property="og:title" content="${escapeHtml(safeTitle)}">`,
     `<meta property="og:description" content="${escapeHtml(safeDescription)}">`,
     `<meta property="og:url" content="${escapeHtml(canonicalUrl)}">`,
-    `<meta property="og:site_name" content="Qala">`,
+    `<meta property="og:site_name" content="${escapeHtml(storeConfig.name)}">`,
     `<meta property="og:image" content="${escapeHtml(imageUrl)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta name="twitter:title" content="${escapeHtml(safeTitle)}">`,
     `<meta name="twitter:description" content="${escapeHtml(safeDescription)}">`,
     `<meta name="twitter:image" content="${escapeHtml(imageUrl)}">`,
-  ].join("\n    ");
+  ].map((tag) => tag.replace(/^<\w+/, "$& data-prerendered")).join("\n    ");
 };
 
-const fetchJson = async (url) => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-  return response.json();
+const ATTEMPTS = 3;
+
+// Tries again after a while, since some hosts need time to wake up
+const fetchJson = async (url, attempt = 1) => {
+  try {
+    // The API only accepts requests from allowed origins in production.
+    const response = await fetch(url, {
+      headers: { Origin: new URL(siteUrl).origin },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return await response.json();
+  } catch (error) {
+    if (attempt === ATTEMPTS) throw new Error(`${url}: ${error.cause?.code || error.message}`, { cause: error });
+    await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    return fetchJson(url, attempt + 1);
+  }
 };
 
 const fetchAll = async (apiBaseUrl, resource, collectionKey) => {
-  const firstResponse = await fetchJson(`${apiBaseUrl}/${resource}?page=1&limit=100`);
+  const firstResponse = await fetchJson(`${apiBaseUrl}/${resource}?page=1&limit=100&fields=full`);
   const firstData = firstResponse.data || firstResponse;
   const records = [...(firstData[collectionKey] || firstData || [])];
   const pages = Number(firstData.pages || 1);
 
   for (let page = 2; page <= pages; page += 1) {
-    const response = await fetchJson(`${apiBaseUrl}/${resource}?page=${page}&limit=100`);
+    const response = await fetchJson(`${apiBaseUrl}/${resource}?page=${page}&limit=100&fields=full`);
     const data = response.data || response;
     records.push(...(data[collectionKey] || []));
   }
@@ -86,17 +106,18 @@ const fetchAll = async (apiBaseUrl, resource, collectionKey) => {
   return records;
 };
 
+const withHead = (template, head) => template
+  .replace(/\s*<title[^>]*>[\s\S]*?<\/title>/i, "")
+  .replace(/\s*<meta\s+name=["']description["'][^>]*>/i, "")
+  .replace("</head>", () => `    ${head}\n  </head>`);
+
 const renderSnapshot = (template, seo, body = "") => {
-  const head = buildHead(seo);
-  const withTitle = template
-    .replace(/<title>[\s\S]*?<\/title>/i, "")
-    .replace(/\s*<meta\s+name=["']description["'][^>]*>/i, "")
-    .replace("</head>", `    ${head}\n  </head>`);
+  const withTitle = withHead(template, buildHead(seo));
   if (!body) return withTitle;
-  return withTitle.replace('<div id="root"></div>', `<div id="root">${body}</div>`);
+  return withTitle.replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
 };
 
-const buildSitemapXml = ({ products = [], collections = [] } = {}) => {
+const buildSitemapXml = ({ products = [], collections = [], categories = [] } = {}) => {
   const indexableStaticRoutes = staticRoutes.filter((route) => !route.noindex);
   const paths = [
     ...indexableStaticRoutes.map((route) => ({ path: route.route })),
@@ -106,6 +127,10 @@ const buildSitemapXml = ({ products = [], collections = [] } = {}) => {
         path: `/collections/${encodeURIComponent(collection.slug)}`,
         lastmod: collection.updatedAt,
       })),
+    ...categories.map((category) => ({
+      path: `/category/${encodeURIComponent(category.slug)}`,
+      lastmod: category.updatedAt,
+    })),
     ...products
       .filter((product) => product?._id)
       .map((product) => ({
@@ -154,25 +179,28 @@ const writeRouteSnapshot = async (template, route, seo, body) => {
   await fs.writeFile(path.join(routeDirectory, "index.html"), renderSnapshot(template, seo, body), "utf8");
 };
 
-await readLocalEnv();
-
-const siteUrl = (process.env.VITE_SITE_URL || "https://qalaofficial.com").replace(/\/$/, "");
-const apiBaseUrl = (process.env.PRERENDER_API_BASE_URL || process.env.VITE_API_BASE_URL || "http://localhost:4000/api/v1").replace(/\/$/, "");
-const template = await fs.readFile(path.join(distDirectory, "index.html"), "utf8");
-
 const staticRoutes = [
-  { route: "/", title: "Qala | Timeless Eastern Wear", description: "Shop Qala's refined Eastern wear and thoughtfully crafted silhouettes for effortless, modern elegance." },
-  { route: "/products", title: "Shop Eastern Wear | Qala", description: "Explore Qala's collection of refined Eastern wear, timeless silhouettes, and contemporary handcrafted styles." },
-  { route: "/login", title: "Customer Login | Qala", description: "Sign in to your Qala account and manage your orders.", noindex: true },
-  { route: "/register", title: "Create Account | Qala", description: "Create your Qala account for a smoother shopping experience.", noindex: true },
-  { route: "/privacy-policy", title: "Privacy Policy | Qala", description: "Learn how Qala collects, uses, and protects customer information." },
-  { route: "/shipping-policy", title: "Shipping Policy | Qala", description: "Learn about Qala delivery timelines, shipping charges, and order fulfillment." },
-  { route: "/refund-policy", title: "Refund & Returns | Qala", description: "Review Qala's refund, return, and exchange policy for customer orders." },
-  { route: "/terms-and-conditions", title: "Terms & Conditions | Qala", description: "Read the terms and conditions that apply to shopping with Qala." },
-  { route: "/disclaimer", title: "Disclaimer | Qala", description: "Read Qala's product, service, and website disclaimer." },
+  { route: "/", ...pageSeo.home },
+  { route: "/products", ...pageSeo.products },
+  { route: "/track-order", ...pageSeo.trackOrder },
+  { route: "/login", ...pageSeo.login, noindex: true },
+  { route: "/register", ...pageSeo.register, noindex: true },
+  { route: "/privacy-policy", ...pageSeo.privacy },
+  { route: "/shipping-policy", ...pageSeo.shipping },
+  { route: "/refund-policy", ...pageSeo.refund },
+  { route: "/terms-and-conditions", ...pageSeo.terms },
+  { route: "/disclaimer", ...pageSeo.disclaimer },
 ];
 
 await writeSeoFiles();
+
+// Served for every address without its own file (public/_redirects), so it must
+// not describe or point to any particular page.
+await fs.writeFile(
+  path.join(distDirectory, "fallback.html"),
+  withHead(template, `<title data-prerendered>${escapeHtml(storeConfig.name)}</title>`),
+  "utf8",
+);
 
 for (const route of staticRoutes) {
   await writeRouteSnapshot(template, route.route, {
@@ -183,37 +211,54 @@ for (const route of staticRoutes) {
 }
 
 try {
-  const [products, collections] = await Promise.all([
+  const [products, collections, categories] = await Promise.all([
     fetchAll(apiBaseUrl, "products", "products"),
     fetchAll(apiBaseUrl, "collections", "collections"),
+    fetchJson(`${apiBaseUrl}/categories`).then((response) => response.data.categories),
   ]);
 
   for (const product of products) {
-    const collectionName = product.collectionRef?.name || product.collection?.name || "Qala's Eastern wear";
     await writeRouteSnapshot(template, `/products/${product._id}`, {
-      title: `${product.name} | Qala`,
-      description: `${product.name} from ${collectionName}. ${product.description || "Discover refined craftsmanship and timeless style."}`,
+      ...getProductSeo(product),
       canonicalPath: `/products/${product._id}`,
       image: product.thumbnail?.url,
       type: "product",
       siteUrl,
-    }, `<main><h1>${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description || `Discover ${product.name} from Qala.`)}</p></main>`);
+    }, `<main><h1>${escapeHtml(product.name)}</h1><p>${escapeHtml(product.description || `Discover ${product.name} from ${storeConfig.name}.`)}</p></main>`);
   }
 
   for (const collection of collections) {
     await writeRouteSnapshot(template, `/collections/${collection.slug}`, {
-      title: `${collection.name} | Qala Collection`,
-      description: `${collection.description || `Explore ${collection.name} from Qala's refined Eastern wear collection.`} Shop timeless style at Qala.`,
+      ...getCollectionSeo(collection),
       canonicalPath: `/collections/${collection.slug}`,
       image: collection.image?.url,
       siteUrl,
-    }, `<main><h1>${escapeHtml(collection.name)}</h1><p>${escapeHtml(collection.description || `Explore the ${collection.name} collection at Qala.`)}</p></main>`);
+    }, `<main><h1>${escapeHtml(collection.name)}</h1><p>${escapeHtml(collection.description || `Explore the ${collection.name} collection at ${storeConfig.name}.`)}</p></main>`);
   }
 
-  await writeSeoFiles({ products, collections });
+  for (const category of categories) {
+    await writeRouteSnapshot(template, `/category/${category.slug}`, {
+      ...getCategorySeo(category),
+      canonicalPath: `/category/${category.slug}`,
+      image: category.imageUrl,
+      siteUrl,
+    }, `<main><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(category.description || `Shop ${category.name} at ${storeConfig.name}.`)}</p></main>`);
+  }
 
-  console.log(`SEO prerendered ${products.length} products and ${collections.length} collections.`);
+  await writeSeoFiles({ products, collections, categories });
+
+  console.log(`SEO prerendered ${products.length} products, ${collections.length} collections and ${categories.length} categories.`);
 } catch (error) {
   await writeSeoFiles();
+  if (process.env.PRERENDER_ALLOW_OFFLINE !== "true") {
+    // Publishing this would drop every product from the sitemap
+    console.error([
+      `\nBuild stopped: products, collections and categories couldn't be prerendered.`,
+      error.message,
+      "Start the API, or check PRERENDER_API_BASE_URL and the backend's CORS_ORIGIN.",
+      "To build without them, set PRERENDER_ALLOW_OFFLINE=true.",
+    ].join("\n"));
+    process.exit(1);
+  }
   console.warn(`SEO dynamic route prerender skipped: ${error.message}`);
 }

@@ -3,6 +3,8 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 
+export const WISHLIST_LIMIT = 100;
+
 const userSchema = new Schema(
     {
         name: {
@@ -50,8 +52,9 @@ const userSchema = new Schema(
             type: Boolean,
             default: false,
         },
-        emailVerificationToken: String,
-        emailVerificationExpiry: Date,
+        // Tokens are never selected by default, to keep them out of responses
+        emailVerificationToken: { type: String, select: false },
+        emailVerificationExpiry: { type: Date, select: false },
         tokenVersion: {
             type: Number,
             default: 0,
@@ -59,14 +62,21 @@ const userSchema = new Schema(
         },
         refreshToken: {
             type: String,
+            select: false,
         },
         // Store only a one-way digest of the refresh token. The legacy
         // refreshToken field is retained temporarily for existing sessions.
         refreshTokenHash: {
             type: String,
+            select: false,
         },
-        forgotPasswordToken: String,
-        forgotPasswordExpiry: Date,
+        // Not selected by default, to keep it out of auth and admin responses
+        wishlist: {
+            type: [{ type: Schema.Types.ObjectId, ref: "Product" }],
+            select: false,
+        },
+        forgotPasswordToken: { type: String, select: false },
+        forgotPasswordExpiry: { type: Date, select: false },
     },
     {
         timestamps: true,
@@ -138,5 +148,7 @@ userSchema.methods.createEmailVerificationToken = function () {
 
     return verificationToken;
 };
+
+userSchema.index({ role: 1 }); // Customer list and count
 
 export const User = mongoose.model("User", userSchema);

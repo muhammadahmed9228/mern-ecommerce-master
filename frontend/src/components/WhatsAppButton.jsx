@@ -1,9 +1,11 @@
 import DraggableFloatingButton from "./DraggableFloatingButton";
+import { storeConfig } from "../config/storeConfig";
 
 export default function WhatsAppButton() {
-  // WhatsApp URLs require the number without the '+' sign
-  const phoneNumber = "923322363113"; 
-  const message = "Hi Qala, I need help with an Order";
+  const phoneNumber = storeConfig.contact.whatsapp;
+  if (!phoneNumber) return null;
+
+  const message = `Hi ${storeConfig.name}, I need help with an Order`;
   const encodedMessage = encodeURIComponent(message);
   const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
 
@@ -13,7 +15,7 @@ export default function WhatsAppButton() {
       href={whatsappUrl}
       target="_blank"
       rel="noopener noreferrer"
-      className="fixed bottom-6 right-6 z-[9999] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition-all duration-300 hover:scale-110 hover:shadow-2xl hover:-translate-y-1"
+      className="fixed bottom-[calc(1.5rem+var(--bottom-bar,0px))] right-6 z-[9999] flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-lg transition-all duration-300 hover:scale-110 hover:shadow-2xl hover:-translate-y-1"
       aria-label="Chat with us on WhatsApp"
     >
       {/* Official WhatsApp SVG Icon */}

@@ -1,5 +1,8 @@
 import mongoose, { Schema } from "mongoose";
 
+export const PAYMENT_METHODS = ["COD", "BANK_TRANSFER"];
+export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Shipped", "Out for Delivery", "Delivered", "Cancelled"];
+
 const orderItemSchema = new Schema({
     productId: { type: Schema.Types.ObjectId, ref: "Product", required: true },
     name: { type: String, required: true },
@@ -9,11 +12,15 @@ const orderItemSchema = new Schema({
     quantity: { type: Number, required: true, min: 1 },
     unitPrice: { type: Number, required: true }, // The authoritative price at purchase time
     image: { type: String, required: true },
-    // NEW: Store user's custom measurements if they selected "CUSTOM" size
-    customMeasurements: { 
-        type: Map, 
-        of: String 
-    }
+    isGift: { type: Boolean, default: false }, // Added by the store's free-gift rule, always at price 0
+    // Set on items bought as part of a bundle; the saving is in pricing.bundleDiscount
+    bundle: {
+        ruleId: { type: Schema.Types.ObjectId, ref: "BundleRule" },
+        groupId: { type: String },
+        title: { type: String }
+    },
+    // [{ name, value }] for the "CUSTOM" size. Mixed, because older orders hold { name: value }.
+    customMeasurements: { type: Schema.Types.Mixed }
 });
 
 const orderSchema = new Schema(
@@ -22,9 +29,15 @@ const orderSchema = new Schema(
         userRef: { type: Schema.Types.ObjectId, ref: "User", default: null }, // Null for guests
         status: {
             type: String,
-            enum: ["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"],
+            enum: ORDER_STATUSES,
             default: "Pending"
         },
+        // Filled in by the save hook below; empty on orders older than this field
+        statusHistory: [{
+            _id: false,
+            status: { type: String, enum: ORDER_STATUSES, required: true },
+            at: { type: Date, default: Date.now }
+        }],
         customerInfo: {
             name: { type: String, required: true },
             email: { type: String, required: true },
@@ -53,7 +66,9 @@ const orderSchema = new Schema(
         items: [orderItemSchema],
         pricing: {
             subtotal: { type: Number, required: true },
-            discount: { type: Number, default: 0 },
+            discount: { type: Number, default: 0 }, // Everything taken off, including bundleDiscount
+            bundleDiscount: { type: Number, default: 0 },
+            bankTransferDiscount: { type: Number }, // Missing on older orders, where it was always 100
             shippingCost: { type: Number, required: true },
             total: { type: Number, required: true }
         },
@@ -63,7 +78,7 @@ const orderSchema = new Schema(
             discountValue: { type: Number },
             discountAmount: { type: Number }
         },
-        paymentMethod: { type: String, enum: ["COD", "BANK_TRANSFER"], default: "COD" },
+        paymentMethod: { type: String, enum: PAYMENT_METHODS, default: "COD" },
         fulfillment: {
             courier: { type: String, default: "" },
             trackingNumber: { type: String, default: "" },
@@ -85,12 +100,27 @@ const orderSchema = new Schema(
 orderSchema.index(
     { "customerInfo.email": 1, "coupon.code": 1 },
     {
+        // Named so that databases holding the earlier version of this index,
+        // without "Out for Delivery", can build this one next to it.
+        name: "coupon_once_per_customer",
         unique: true,
         partialFilterExpression: {
             "coupon.code": { $type: "string" },
-            status: { $in: ["Pending", "Confirmed", "Processing", "Shipped", "Delivered"] }
+            status: { $in: ORDER_STATUSES.filter((status) => status !== "Cancelled") }
         }
     }
 );
+
+orderSchema.index({ "customerInfo.email": 1, status: 1 });
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ userRef: 1, createdAt: -1 }); // A customer's own orders
+orderSchema.index({ status: 1, createdAt: -1 }); // Admin list, dashboard and export
+orderSchema.index({ status: 1, "pricing.total": 1 }); // Dashboard revenue
+
+orderSchema.pre("save", function recordStatusChange() {
+    if (this.isNew || this.isModified("status")) {
+        this.statusHistory.push({ status: this.status });
+    }
+});
 
 export const Order = mongoose.model("Order", orderSchema);

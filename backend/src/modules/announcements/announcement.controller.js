@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
+import { ANNOUNCEMENT_COLORS } from "../../config/store.config.js";
 import { Announcement } from "./announcement.model.js";
 
 const HEX_COLOR = /^#([0-9A-Fa-f]{6})$/;
@@ -33,8 +34,8 @@ const sanitizeAnnouncement = (body) => {
         message,
         link,
         activeStatus: Boolean(body.activeStatus),
-        backgroundColor: sanitizeColor(body.backgroundColor, "#30251E"),
-        textColor: sanitizeColor(body.textColor, "#D8C8B6")
+        backgroundColor: sanitizeColor(body.backgroundColor, ANNOUNCEMENT_COLORS.background),
+        textColor: sanitizeColor(body.textColor, ANNOUNCEMENT_COLORS.text)
     };
 };
 

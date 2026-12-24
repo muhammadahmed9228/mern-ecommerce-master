@@ -1,10 +1,10 @@
 import { Helmet } from "react-helmet-async";
 import { useLocation } from "react-router-dom";
-import logoImg from "../assets/logo.jpeg";
+import logoImg from "../assets/logo.png";
+import { storeConfig } from "../config/storeConfig";
+import { pageSeo } from "../config/seo";
 
-const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://qalaofficial.com").replace(/\/$/, "");
-const DEFAULT_TITLE = "Qala | Timeless Eastern Wear";
-const DEFAULT_DESCRIPTION = "Discover Qala's refined Eastern wear, crafted with timeless silhouettes, thoughtful detail, and effortless elegance.";
+const SITE_URL = storeConfig.siteUrl;
 
 const truncate = (value, maxLength) => {
   const normalized = String(value || "").replace(/\s+/g, " ").trim();
@@ -19,8 +19,8 @@ const toAbsoluteUrl = (value) => {
 };
 
 export default function SEO({
-  title = DEFAULT_TITLE,
-  description = DEFAULT_DESCRIPTION,
+  title = pageSeo.home.title,
+  description = pageSeo.home.description,
   canonicalPath,
   image,
   type = "website",
@@ -42,7 +42,7 @@ export default function SEO({
       <meta property="og:title" content={safeTitle} />
       <meta property="og:description" content={safeDescription} />
       <meta property="og:url" content={canonicalUrl} />
-      <meta property="og:site_name" content="Qala" />
+      <meta property="og:site_name" content={storeConfig.name} />
       <meta property="og:image" content={imageUrl} />
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={safeTitle} />

@@ -1,13 +1,18 @@
 @import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600&display=swap");
 @import "tailwindcss";
 
-@theme {
-  --color-qala-bronze: #9b7b55;
-  --color-qala-taupe-gold: #b39a79;
-  --color-qala-champagne: #d8c8b6;
-  --color-qala-cream: #f7f3ec;
-  --color-qala-espresso: #30251e;
-  --color-qala-ink: #1f1b18;
+/*
+ * THEME: change a client's colors and fonts here only.
+ * Tailwind v4 reads these variables directly (there is no tailwind.config.js),
+ * e.g. --color-brand-primary becomes bg-brand-primary, text-brand-primary, etc.
+ * When changing fonts, also update the Google Fonts @import above.
+ */
+@theme static {
+  --color-brand-primary: #9b7b55;    /* buttons, links, accents */
+  --color-brand-secondary: #d8c8b6;  /* borders, text on dark */
+  --color-brand-background: #f7f3ec; /* page background */
+  --color-brand-dark: #30251e;       /* headings, footer, admin sidebar */
+  --color-brand-text: #1f1b18;       /* body text */
   --font-serif: "Cormorant Garamond", Georgia, serif;
   --font-sans: "DM Sans", sans-serif;
 }
@@ -28,7 +33,7 @@
   }
 
   body {
-    @apply bg-qala-cream text-qala-ink antialiased font-sans;
+    @apply bg-brand-background text-brand-text antialiased font-sans;
   }
 
   h1,
@@ -48,80 +53,80 @@
   display: none;
 }
 
-/* Qala notification treatment */
-.qala-toast {
-  --toastify-color-light: #9b7b55;
+/* Notification treatment */
+.store-toast {
+  --toastify-color-light: var(--color-brand-primary);
   --toastify-text-color-light: #ffffff;
   min-height: 3.5rem;
-  border: 1px solid rgba(216, 200, 182, 0.7);
+  border: 1px solid color-mix(in srgb, var(--color-brand-secondary) 70%, transparent);
   border-radius: 0.5rem;
-  background: #9b7b55 !important;
+  background: var(--color-brand-primary) !important;
   color: #ffffff !important;
-  box-shadow: 0 10px 28px rgba(48, 37, 30, 0.2);
-  font-family: "DM Sans", sans-serif;
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--color-brand-dark) 20%, transparent);
+  font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 500;
 }
 
-.qala-toast .Toastify__toast-body {
+.store-toast .Toastify__toast-body {
   padding: 0.35rem 0;
 }
 
-.qala-toast .Toastify__close-button {
+.store-toast .Toastify__close-button {
   color: #ffffff;
   opacity: 0.8;
 }
 
-.qala-toast .Toastify__close-button:hover {
+.store-toast .Toastify__close-button:hover {
   opacity: 1;
 }
 
-.qala-toast.Toastify__toast--success {
+.store-toast.Toastify__toast--success {
   border-left: 4px solid #16a34a;
 }
 
-.qala-toast.Toastify__toast--error {
+.store-toast.Toastify__toast--error {
   border-left: 4px solid #dc2626;
 }
 
-.qala-toast.Toastify__toast--warning {
+.store-toast.Toastify__toast--warning {
   border-left: 4px solid #f59e0b;
 }
 
-.qala-toast.Toastify__toast--info {
+.store-toast.Toastify__toast--info {
   border-left: 4px solid #2563eb;
 }
 
-.qala-toast .Toastify__progress-bar--success {
+.store-toast .Toastify__progress-bar--success {
   background: #16a34a;
 }
 
-.qala-toast .Toastify__progress-bar--error {
+.store-toast .Toastify__progress-bar--error {
   background: #dc2626;
 }
 
-.qala-toast .Toastify__progress-bar--warning {
+.store-toast .Toastify__progress-bar--warning {
   background: #f59e0b;
 }
 
-.qala-toast .Toastify__progress-bar--info {
+.store-toast .Toastify__progress-bar--info {
   background: #2563eb;
 }
 
-@keyframes qalaToastIn {
+@keyframes storeToastIn {
   from { opacity: 0; transform: translate3d(110%, 0, 0) scale(0.96); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
-@keyframes qalaToastOut {
+@keyframes storeToastOut {
   from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   to { opacity: 0; transform: translate3d(110%, 0, 0) scale(0.96); }
 }
 
-.Toastify__toast-container .qala-toast {
-  animation: qalaToastIn 0.3s ease-out both;
+.Toastify__toast-container .store-toast {
+  animation: storeToastIn 0.3s ease-out both;
 }
 
-.Toastify__toast-container .qala-toast.Toastify__bounce-exit--bottom-right {
-  animation: qalaToastOut 0.24s ease-in both;
+.Toastify__toast-container .store-toast.Toastify__bounce-exit--bottom-right {
+  animation: storeToastOut 0.24s ease-in both;
 }

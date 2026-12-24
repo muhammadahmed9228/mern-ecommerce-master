@@ -92,6 +92,11 @@ const productSchema = new Schema(
             ref: "Collection",
             default: null
         },
+        category: {
+            type: Schema.Types.ObjectId,
+            ref: "Category",
+            default: null
+        },
         featured: {
             type: Boolean,
             default: false,
@@ -140,9 +145,18 @@ const productSchema = new Schema(
 
 productSchema.index({ published: 1, featured: 1 });
 productSchema.index({ published: 1, isDeleted: 1, createdAt: -1 });
-productSchema.index({ published: 1, isDeleted: 1, soldCount: -1 });
+productSchema.index({ published: 1, isDeleted: 1, soldCount: -1, createdAt: -1 });
 productSchema.index({ published: 1, isDeleted: 1, isFeatured: 1, createdAt: -1 });
 productSchema.index({ published: 1, isDeleted: 1, collectionRef: 1, createdAt: -1 });
 productSchema.index({ collectionRef: 1 });
+productSchema.index({ category: 1, published: 1, isDeleted: 1, createdAt: -1 });
+
+// Matches the same products as { $ne: true }, but as fixed values, which lets
+// the indexes above sort the results too.
+export const NOT_DELETED = { $in: [false, null] };
+export const LIVE_PRODUCT = { published: true, isDeleted: NOT_DELETED };
+
+// What a product card, the wishlist and the cart suggestions need
+export const PRODUCT_CARD_FIELDS = "name slug basePrice discount thumbnail collectionRef category variants customSizing.enabled isFeatured soldCount createdAt";
 
 export const Product = mongoose.model("Product", productSchema);

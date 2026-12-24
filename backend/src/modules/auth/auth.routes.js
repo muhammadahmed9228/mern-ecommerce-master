@@ -17,7 +17,9 @@ import {
 import { verifyJWT } from "../../middleware/auth.middleware.js";
 import {
     authLimiter,
+    changePasswordLimiter,
     googleAuthLimiter,
+    passwordResetLimiter,
     refreshLimiter,
     verificationLimiter,
 } from "../../middleware/rateLimiter.middleware.js";
@@ -27,7 +29,7 @@ const router = Router();
 // Public routes with STRICT rate limiting
 router.route("/register").post(authLimiter, registerUser);
 router.route("/login").post(authLimiter, loginUser);
-router.route("/forgot-password").post(authLimiter, forgotPassword);
+router.route("/forgot-password").post(passwordResetLimiter, forgotPassword);
 router.route("/reset-password/:resetToken").post(authLimiter, resetPassword);
 router.route("/refresh").post(refreshLimiter, refreshAccessToken);
 router.route("/csrf-token").get(getCsrfToken);
@@ -39,7 +41,7 @@ router.post("/google", googleAuthLimiter, googleLogin);
 // Secured routes
 router.route("/logout").post(logoutUser);
 router.route("/me").get(verifyJWT, getCurrentUser);
-router.route("/change-password").post(verifyJWT, changeCurrentPassword);
+router.route("/change-password").post(verifyJWT, changePasswordLimiter, changeCurrentPassword);
 router.route("/update-profile").patch(verifyJWT, updateAccountDetails);
 
 export default router;

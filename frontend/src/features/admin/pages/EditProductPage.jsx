@@ -2,8 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import ProductForm from "../components/ProductForm";
-import { updateProductApi } from "../api/adminApi";
-import { getProductByIdApi } from "../../products/api/productsApi"; // Reuse our public API
+import { getAdminProductByIdApi, updateProductApi } from "../api/adminApi";
 
 export default function EditProductPage() {
   const { id } = useParams();
@@ -15,7 +14,7 @@ export default function EditProductPage() {
   useEffect(() => {
     const fetchProduct = async () => {
       try {
-        const response = await getProductByIdApi(id);
+        const response = await getAdminProductByIdApi(id);
         setProductData(response.data);
       } catch (error) {
         toast.error("Failed to load product details");
@@ -29,7 +28,8 @@ export default function EditProductPage() {
 
   const handleUpdateProduct = async (updatedData) => {
     if (!updatedData.thumbnail) {
-      return toast.error("Please ensure a thumbnail is selected.");
+      toast.error("Please ensure a thumbnail is selected.");
+      return undefined;
     }
 
     setSubmitting(true);
@@ -38,10 +38,13 @@ export default function EditProductPage() {
       toast.success("Product updated successfully!");
       navigate("/admin/products");
     } catch (error) {
-      toast.error(error.message || "Failed to update product");
+      const currentStock = error.statusCode === 409 && error.data?.errors?.[0]?.sizeId ? error.data.errors : undefined;
+      toast.error(error.message || "Failed to update product", currentStock && { autoClose: false });
+      return currentStock;
     } finally {
       setSubmitting(false);
     }
+    return undefined;
   };
 
   if (loading) return <div className="py-20 text-center">Loading product data...</div>;

@@ -91,6 +91,7 @@ export const applyCoupon = asyncHandler(async (req, res) => {
         discountAmount,
         discountType: coupon.discountType,
         discountValue: coupon.discountValue,
+        minimumOrderAmount: coupon.minimumOrderAmount,
         maximumOrderAmount: coupon.maximumOrderAmount
     }, "Coupon applied successfully"));
 });

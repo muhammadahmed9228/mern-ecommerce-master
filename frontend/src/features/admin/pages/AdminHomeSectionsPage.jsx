@@ -93,13 +93,13 @@ export default function AdminHomeSectionsPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-serif font-bold text-qala-espresso">
+        <h1 className="text-2xl font-serif font-bold text-brand-dark">
           Dynamic Homepage Sections
         </h1>
         {!showForm && (
           <button
             onClick={() => setShowForm(true)}
-            className="bg-qala-espresso px-4 py-2 text-sm text-white transition hover:bg-qala-bronze"
+            className="bg-brand-dark px-4 py-2 text-sm text-white transition hover:bg-brand-primary"
           >
             + Add Section
           </button>
@@ -122,7 +122,7 @@ export default function AdminHomeSectionsPage() {
       <button type="button" onClick={() => setShowFilters((open) => !open)} className="mb-3 w-full rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 md:hidden">
         {showFilters ? "Hide Search & Filters" : "Search & Filter"}
       </button>
-      <div className={`${showFilters ? "flex" : "hidden md:flex"} items-center justify-between rounded-lg border border-qala-champagne bg-white p-4 shadow-sm`}>
+      <div className={`${showFilters ? "flex" : "hidden md:flex"} items-center justify-between rounded-lg border border-brand-secondary bg-white p-4 shadow-sm`}>
         <div className="flex items-center gap-2">
           <label className="text-sm font-medium text-neutral-600">Show:</label>
           <select
@@ -174,7 +174,7 @@ export default function AdminHomeSectionsPage() {
               <div
                 key={section._id}
                 onClick={() => setSelectedSection(section)}
-                className="group relative cursor-pointer rounded-lg border border-qala-champagne bg-white p-5 shadow-sm"
+                className="group relative cursor-pointer rounded-lg border border-brand-secondary bg-white p-5 shadow-sm"
               >
                 <div className="flex justify-between items-start mb-2">
                   <h3 className="font-bold text-lg">{section.title}</h3>
@@ -188,7 +188,7 @@ export default function AdminHomeSectionsPage() {
                   {section.subtitle || "No subtitle"}
                 </p>
 
-                <div className="space-y-1 rounded border border-qala-champagne/70 bg-qala-champagne/20 p-3 text-sm">
+                <div className="space-y-1 rounded border border-brand-secondary/70 bg-brand-secondary/20 p-3 text-sm">
                   <p>
                     <span className="font-semibold text-neutral-700">
                       Criteria:
@@ -215,7 +215,7 @@ export default function AdminHomeSectionsPage() {
                 <div className="absolute right-2 top-2 flex gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
                   <button
                     onClick={(e) => { e.stopPropagation(); handleEdit(section); }}
-                    className="rounded-md border border-qala-champagne bg-qala-cream p-2 text-qala-espresso shadow hover:bg-qala-champagne"
+                    className="rounded-md border border-brand-secondary bg-brand-background p-2 text-brand-dark shadow hover:bg-brand-secondary"
                   >
                     Edit
                   </button>
@@ -242,10 +242,10 @@ export default function AdminHomeSectionsPage() {
         {selectedSection && (
           <div className="space-y-4 text-sm">
             <div>
-              <h2 className="text-2xl font-serif font-bold text-qala-espresso">{selectedSection.title}</h2>
+              <h2 className="text-2xl font-serif font-bold text-brand-dark">{selectedSection.title}</h2>
               <p className="mt-2 text-neutral-600">{selectedSection.subtitle || "No subtitle provided."}</p>
             </div>
-            <div className="space-y-2 rounded border border-qala-champagne bg-qala-champagne/20 p-4">
+            <div className="space-y-2 rounded border border-brand-secondary bg-brand-secondary/20 p-4">
               <p><strong>Criteria:</strong> {selectedSection.criteria?.toUpperCase()}</p>
               {selectedSection.criteria === "collection" && <p><strong>Collection:</strong> {selectedSection.collectionRef?.name || "N/A"}</p>}
               <p><strong>Display Order:</strong> {selectedSection.displayOrder}</p>

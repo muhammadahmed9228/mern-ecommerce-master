@@ -1,13 +1,14 @@
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { Collection } from "../collections/collection.model.js";
+import { getActiveCategories } from "../categories/category.service.js";
 import { Product } from "../products/product.model.js";
-
-const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || "https://qalaofficial.com").replace(/\/$/, "");
+import { getPublicSiteUrl } from "../../config/store.config.js";
 
 const STATIC_PUBLIC_PATHS = [
     "/",
     "/products",
     "/privacy-policy",
+    "/track-order",
     "/shipping-policy",
     "/refund-policy",
     "/terms-and-conditions",
@@ -23,14 +24,16 @@ export const escapeXml = (value = "") => String(value)
 
 const makeUrlEntry = (path, lastmod) => {
     const lastmodTag = lastmod ? `<lastmod>${escapeXml(new Date(lastmod).toISOString())}</lastmod>` : "";
-    return `<url><loc>${escapeXml(`${PUBLIC_SITE_URL}${path}`)}</loc>${lastmodTag}</url>`;
+    return `<url><loc>${escapeXml(`${getPublicSiteUrl()}${path}`)}</loc>${lastmodTag}</url>`;
 };
 
-export const buildSitemapXml = ({ products = [], collections = [] } = {}) => {
+export const buildSitemapXml = ({ products = [], collections = [], categories = [] } = {}) => {
     const staticEntries = STATIC_PUBLIC_PATHS.map((path) => makeUrlEntry(path));
     const collectionEntries = collections
         .filter((collection) => collection?.slug)
         .map((collection) => makeUrlEntry(`/collections/${encodeURIComponent(collection.slug)}`, collection.updatedAt));
+    const categoryEntries = categories
+        .map((category) => makeUrlEntry(`/category/${encodeURIComponent(category.slug)}`, category.updatedAt));
     const productEntries = products
         .filter((product) => product?._id)
         .map((product) => makeUrlEntry(`/products/${product._id}`, product.updatedAt));
@@ -40,26 +43,28 @@ export const buildSitemapXml = ({ products = [], collections = [] } = {}) => {
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
         ...staticEntries,
         ...collectionEntries,
+        ...categoryEntries,
         ...productEntries,
         "</urlset>",
     ].join("");
 };
 
 export const getSitemap = asyncHandler(async (req, res) => {
-    const [products, collections] = await Promise.all([
+    const [products, collections, categories] = await Promise.all([
         Product.find({ published: true, isDeleted: { $ne: true } })
             .select("_id updatedAt")
             .lean(),
         Collection.find({ enabled: true })
             .select("slug updatedAt")
             .lean(),
+        getActiveCategories(),
     ]);
 
     res
         .status(200)
         .type("application/xml")
         .set("Cache-Control", "public, max-age=300")
-        .send(buildSitemapXml({ products, collections }));
+        .send(buildSitemapXml({ products, collections, categories }));
 });
 
 export const getRobots = (req, res) => {
@@ -75,7 +80,7 @@ export const getRobots = (req, res) => {
         "Disallow: /register",
         "Disallow: /profile",
         "Disallow: /api/",
-        `Sitemap: ${PUBLIC_SITE_URL}/sitemap.xml`,
+        `Sitemap: ${getPublicSiteUrl()}/sitemap.xml`,
         "",
     ].join("\n");
 

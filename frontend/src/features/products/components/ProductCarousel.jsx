@@ -201,7 +201,7 @@ export default function ProductCarousel({
         type="button"
         onClick={handlePrev}
         aria-label="Previous products"
-        className="absolute left-1 top-[40%] -translate-y-1/2 z-20 flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-qala-bronze text-white shadow-lg transition-all duration-300 hover:bg-qala-espresso hover:scale-110 active:scale-95 cursor-pointer md:left-2 focus:outline-none"
+        className="absolute left-1 top-[40%] -translate-y-1/2 z-20 flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-brand-primary text-white shadow-lg transition-all duration-300 hover:bg-brand-dark hover:scale-110 active:scale-95 cursor-pointer md:left-2 focus:outline-none"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -223,7 +223,7 @@ export default function ProductCarousel({
         type="button"
         onClick={handleNext}
         aria-label="Next products"
-        className="absolute right-1 top-[40%] -translate-y-1/2 z-20 flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-qala-bronze text-white shadow-lg transition-all duration-300 hover:bg-qala-espresso hover:scale-110 active:scale-95 cursor-pointer md:right-2 focus:outline-none"
+        className="absolute right-1 top-[40%] -translate-y-1/2 z-20 flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-brand-primary text-white shadow-lg transition-all duration-300 hover:bg-brand-dark hover:scale-110 active:scale-95 cursor-pointer md:right-2 focus:outline-none"
       >
         <svg
           xmlns="http://www.w3.org/2000/svg"

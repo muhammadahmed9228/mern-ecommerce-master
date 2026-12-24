@@ -13,7 +13,7 @@ export const verifyJWT = asyncHandler(async (req, res, next) => {
     try {
         const decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
         const user = await User.findById(decodedToken?._id)
-            .select("-password -refreshToken -refreshTokenHash");
+            .select("-password");
 
         if (!user || decodedToken?.tokenVersion !== user.tokenVersion) {
             throw new ApiError(401, "Invalid Access Token");
@@ -40,7 +40,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
         try {
             const decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
             const user = await User.findById(decodedToken?._id)
-                .select("-password -refreshToken -refreshTokenHash");
+                .select("-password");
             if (user) req.user = user;
         } catch (error) {
             // Silently fail for guests with expired/invalid tokens

@@ -1,37 +1,36 @@
+import useFeature from "../../settings/hooks/useFeature";
 import { useSelector, useDispatch } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
-import { updateQuantity, removeFromCart, applyCoupon, removeCoupon } from "../cartSlice";
+import { updateQuantity, removeFromCart } from "../cartSlice";
 import { calculateItemPrice } from "../cartPricing";
+import { toMeasurementList } from "../measurements";
+import { getCheckoutTotal, getCouponDiscount } from "../../checkout/checkoutTotals";
+import CouponLine from "../../checkout/components/CouponLine";
+import GiftLine from "../components/GiftLine";
+import useCartSummary from "../hooks/useCartSummary";
+import ChargeNote from "../../currency/components/ChargeNote";
+import useCurrency from "../../currency/hooks/useCurrency";
 import DeleteIcon from "../../../components/DeleteIcon";
 import { useState } from "react";
 import SEO from "../../../components/SEO";
+import { storeConfig } from "../../../config/storeConfig";
 // import { toast } from "react-toastify";
 // import { validateCouponApi } from "../../checkout/api/checkoutApi";
 
 export default function CartPage() {
-  const { items, coupon } = useSelector((state) => state.cart);
+  const { items, coupon: savedCoupon } = useSelector((state) => state.cart);
+  const couponsEnabled = useFeature("coupons");
+  const coupon = couponsEnabled ? savedCoupon : null;
   const dispatch = useDispatch();
+  const { formatPrice } = useCurrency();
   const navigate = useNavigate();
   // const [couponInput, setCouponInput] = useState("");
   // const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
 
-  const subtotal = items.reduce(
-    (total, item) =>
-      total +
-      (item.price ?? item.unitPrice ?? calculateItemPrice(item)) *
-      item.quantity,
-    0,
-  );
+  const { subtotal, bundleDiscount, cartAmount } = useCartSummary();
 
-  let discount = 0;
-  if (coupon) {
-    if (coupon.discountType === "percentage") {
-      discount = (subtotal * coupon.discountValue) / 100;
-    } else {
-      discount = coupon.discountValue;
-    }
-  }
-  const estimatedTotal = Math.max(0, subtotal - discount);
+  const { discount } = getCouponDiscount(coupon, cartAmount);
+  const estimatedTotal = getCheckoutTotal({ cartAmount, couponDiscount: discount });
 
   // const handleApplyCoupon = async (e) => {
   //   e.preventDefault();
@@ -52,7 +51,7 @@ export default function CartPage() {
   if (items.length === 0) {
     return (
       <div className="py-20 text-center">
-        <h2 className="mb-4 text-3xl font-medium text-qala-espresso">
+        <h2 className="mb-4 text-3xl font-medium text-brand-dark">
           Your Cart is Empty
         </h2>
         <p className="mb-8 text-neutral-600">
@@ -60,7 +59,7 @@ export default function CartPage() {
         </p>
         <Link
           to="/products"
-          className="bg-qala-espresso px-6 py-3 text-white transition hover:bg-qala-bronze"
+          className="bg-brand-dark px-6 py-3 text-white transition hover:bg-brand-primary"
         >
           Continue Shopping
         </Link>
@@ -70,16 +69,16 @@ export default function CartPage() {
 
   return (
     <div className="mx-auto max-w-5xl py-5 md:py-8">
-      <SEO title="Shopping Cart | Qala" description="Review your selected Qala pieces before checkout." noindex />
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-qala-bronze">Your Qala edit</p>
-      <h2 className="mb-8 text-4xl font-medium text-qala-espresso">Shopping Cart</h2>
+      <SEO title={`Shopping Cart | ${storeConfig.name}`} description={`Review your selected ${storeConfig.name} items before checkout.`} noindex />
+      <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-primary">Your {storeConfig.name} edit</p>
+      <h2 className="mb-8 text-4xl font-medium text-brand-dark">Shopping Cart</h2>
 
       <div className="flex flex-col lg:flex-row gap-10">
         <div className="flex-1 space-y-6">
           {items.map((item) => (
             <div
               key={item.cartItemId}
-              className="flex gap-4 border border-qala-champagne bg-white p-3 md:p-4"
+              className="flex gap-4 border border-brand-secondary bg-white p-3 md:p-4"
             >
               <Link to={`/products/${item.productId}`}>
                 <img
@@ -93,13 +92,13 @@ export default function CartPage() {
                 <div>
                   <div className="flex justify-between items-start">
                     <Link to={`/products/${item.productId}`}>
-                      <h3 className="text-lg font-medium text-qala-espresso hover:text-qala-bronze">{item.name}</h3>
+                      <h3 className="text-lg font-medium text-brand-dark hover:text-brand-primary">{item.name}</h3>
                     </Link>
                     <button
                       onClick={() => dispatch(removeFromCart(item.cartItemId))}
                       type="button"
-                      aria-label={`Remove ${item.name} from cart`}
-                      title="Remove item"
+                      aria-label={item.bundle ? `Remove the ${item.bundle.title} bundle from cart` : `Remove ${item.name} from cart`}
+                      title={item.bundle ? "Remove bundle" : "Remove item"}
                       className="text-red-600 transition hover:text-red-800"
                     >
                       <DeleteIcon />
@@ -112,14 +111,16 @@ export default function CartPage() {
                     SKU: {item.sku}
                   </p>
 
+                  {item.bundle && <p className="mt-1 text-xs text-brand-primary">Part of {item.bundle.title}</p>}
+
                   {/* NEW: Render Custom Measurements */}
                   {item.size === "CUSTOM" && item.customMeasurements && (
-                    <div className="mt-2 inline-flex flex-wrap gap-2 border border-qala-champagne bg-qala-champagne/20 p-2 text-xs text-qala-espresso">
+                    <div className="mt-2 inline-flex flex-wrap gap-2 border border-brand-secondary bg-brand-secondary/20 p-2 text-xs text-brand-dark">
                       <span className="font-bold">Custom Fit:</span>
-                      {Object.entries(item.customMeasurements).map(
-                        ([key, val]) => (
-                          <span key={key}>
-                            {key}: {val}"
+                      {toMeasurementList(item.customMeasurements).map(
+                        ({ name, value }) => (
+                          <span key={name}>
+                            {name}: {value}"
                           </span>
                         ),
                       )}
@@ -128,7 +129,7 @@ export default function CartPage() {
                 </div>
 
                 <div className="flex justify-between items-center mt-4">
-                  <div className="flex items-center border border-qala-champagne">
+                  {item.bundle ? <span className="text-sm text-neutral-600">Quantity {item.quantity}</span> : <div className="flex items-center border border-brand-secondary">
                     <button
                       onClick={() =>
                         dispatch(
@@ -138,7 +139,7 @@ export default function CartPage() {
                           }),
                         )
                       }
-                      className="px-3 py-1 transition hover:bg-qala-cream"
+                      className="px-3 py-1 transition hover:bg-brand-background"
                       disabled={item.quantity <= 1}
                     >
                       -
@@ -156,63 +157,53 @@ export default function CartPage() {
                         )
                       }
                       disabled={item.stock > 0 && item.quantity >= item.stock}
-                      className="px-3 py-1 transition hover:bg-qala-cream"
+                      className="px-3 py-1 transition hover:bg-brand-background"
                     >
                       +
                     </button>
-                  </div>
-                  {item.stock > 0 && item.quantity >= item.stock && (
-                    <span className="text-xs text-qala-bronze">
+                  </div>}
+                  {!item.bundle && item.stock > 0 && item.quantity >= item.stock && (
+                    <span className="text-xs text-brand-primary">
                       Availability: {item.stock}
                     </span>
                   )}
                   <span className="font-semibold">
-                    Rs.{" "}
-                    {(
-                      calculateItemPrice(item) * item.quantity
-                    ).toLocaleString()}
+                    {formatPrice(calculateItemPrice(item) * item.quantity)}
                   </span>
                 </div>
               </div>
             </div>
           ))}
+          <GiftLine className="border border-brand-secondary bg-white p-3 md:p-4" />
         </div>
 
-        <div className="h-fit w-full space-y-4 border border-qala-champagne bg-qala-champagne/20 p-5 lg:w-80">
-          <h3 className="border-b border-qala-champagne pb-3 text-lg font-medium text-qala-espresso">
+        <div className="h-fit w-full space-y-4 border border-brand-secondary bg-brand-secondary/20 p-5 lg:w-80">
+          <h3 className="border-b border-brand-secondary pb-3 text-lg font-medium text-brand-dark">
             Order Summary
           </h3>
           <div className="flex justify-between text-neutral-600">
             <span>Subtotal ({items.length} items)</span>
-            <span>Rs. {subtotal.toLocaleString()}</span>
+            <span>{formatPrice(subtotal)}</span>
           </div>
 
-          {coupon && (
-            <div className="flex justify-between text-green-600 font-medium">
-              <div className="flex items-center gap-2">
-                <span>Discount ({coupon.code})</span>
-                <button
-                  type="button"
-                  onClick={() => dispatch(removeCoupon())}
-                  aria-label="Remove applied coupon"
-                  title="Remove coupon"
-                  className="text-red-600 transition hover:text-red-800"
-                >
-                  <DeleteIcon className="h-4 w-4" />
-                </button>
-              </div>
-              <span>-Rs. {discount.toLocaleString()}</span>
+          {bundleDiscount > 0 && (
+            <div className="flex justify-between text-green-700 font-medium">
+              <span>Bundle savings</span>
+              <span>-{formatPrice(bundleDiscount)}</span>
             </div>
           )}
+
+          {coupon && <CouponLine coupon={coupon} cartAmount={cartAmount} />}
 
           <div className="flex justify-between text-neutral-600">
             <span>Shipping</span>
             <span>Calculated at checkout</span>
           </div>
-          <div className="flex justify-between border-t border-qala-champagne pt-3 text-lg font-bold text-qala-espresso">
+          <div className="flex justify-between border-t border-brand-secondary pt-3 text-lg font-bold text-brand-dark">
             <span>Estimated Total</span>
-            <span>Rs. {estimatedTotal.toLocaleString()}</span>
+            <span>{formatPrice(estimatedTotal)}</span>
           </div>
+          <ChargeNote amount={estimatedTotal} />
 
           {/* Coupon Input Form */}
           {/* <form onSubmit={handleApplyCoupon} className="mt-4 flex gap-2">
@@ -221,12 +212,12 @@ export default function CartPage() {
               placeholder="Coupon Code"
               value={couponInput}
               onChange={(e) => setCouponInput(e.target.value)}
-              className="w-full border border-qala-champagne bg-white px-3 py-2 text-sm text-qala-espresso outline-none focus:border-qala-bronze"
+              className="w-full border border-brand-secondary bg-white px-3 py-2 text-sm text-brand-dark outline-none focus:border-brand-primary"
             />
             <button
               type="submit"
               disabled={isValidatingCoupon || !couponInput.trim()}
-              className="bg-qala-espresso px-4 py-2 text-sm font-medium text-white transition hover:bg-qala-bronze disabled:opacity-50"
+              className="bg-brand-dark px-4 py-2 text-sm font-medium text-white transition hover:bg-brand-primary disabled:opacity-50"
             >
               {isValidatingCoupon ? "Applying..." : "Apply"}
             </button>
@@ -234,7 +225,7 @@ export default function CartPage() {
 
           <button
             onClick={() => navigate("/checkout")}
-            className="mt-4 w-full bg-qala-espresso py-3 font-medium text-white transition hover:bg-qala-bronze"
+            className="mt-4 w-full bg-brand-dark py-3 font-medium text-white transition hover:bg-brand-primary"
           >
             Proceed to Checkout
           </button>

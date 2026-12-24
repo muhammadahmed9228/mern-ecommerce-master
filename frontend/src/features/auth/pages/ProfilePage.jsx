@@ -114,6 +114,8 @@ import { setCredentials } from "../authSlice";
 import PasswordInput from "../../../components/PasswordInput";
 import Pagination from "../../admin/components/Pagination";
 import SEO from "../../../components/SEO";
+import { storeConfig } from "../../../config/storeConfig";
+import { formatPrice } from "../../../utils/formatPrice";
 
 export default function ProfilePage() {
   const { user } = useSelector((state) => state.auth);
@@ -175,7 +177,7 @@ export default function ProfilePage() {
 
   return (
     <div className="max-w-4xl mx-auto py-8">
-      <SEO title="My Account | Qala" description="Manage your Qala profile and order history." noindex />
+      <SEO title={`My Account | ${storeConfig.name}`} description={`Manage your ${storeConfig.name} profile and order history.`} noindex />
       <h2 className="text-3xl font-serif font-bold mb-6">My Account</h2>
 
       {/* Tabs */}
@@ -308,7 +310,7 @@ export default function ProfilePage() {
                         <p className="text-xs text-neutral-500 mt-0.5">{item.color} | Size: {item.size}</p>
                         <p className="text-xs text-neutral-500 mt-0.5">Qty: {item.quantity}</p>
                       </div>
-                      <p className="text-sm font-semibold">Rs. {item.unitPrice.toLocaleString()}</p>
+                      <p className="text-sm font-semibold">{item.isGift ? "Free gift" : formatPrice(item.unitPrice)}</p>
                     </div>
                   ))}
                 </div>
@@ -316,7 +318,7 @@ export default function ProfilePage() {
                 <div className="flex justify-between items-center mt-6 pt-4 border-t border-neutral-100">
                   <p className="text-sm text-neutral-500 font-medium">{order.paymentMethod}</p>
                   <p className="font-bold text-lg text-neutral-900">
-                    Total: Rs. {order.pricing.total.toLocaleString()}
+                    Total: {formatPrice(order.pricing.total)}
                   </p>
                 </div>
               </div>

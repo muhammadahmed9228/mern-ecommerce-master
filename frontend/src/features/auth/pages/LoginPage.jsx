@@ -5,14 +5,15 @@ import { useNavigate, Link, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { googleLoginApi, loginApi, logoutApi, resendVerificationApi } from "../api/authApi";
 import { setCredentials } from "../authSlice";
-import { Turnstile } from '@marsidev/react-turnstile';
 import PasswordInput from "../../../components/PasswordInput";
 import SEO from "../../../components/SEO";
+import useTurnstile from "../../../hooks/useTurnstile";
+import { pageSeo } from "../../../config/seo";
 
 export default function LoginPage() {
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [submitting, setSubmitting] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState(null);
+  const turnstile = useTurnstile();
   const [showResendVerification, setShowResendVerification] = useState(false);
   const [resendingVerification, setResendingVerification] = useState(false);
   const dispatch = useDispatch();
@@ -45,15 +46,16 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setShowResendVerification(false);
-    if (!turnstileToken) {
+    if (!turnstile.token) {
       toast.error("Please complete the security check.");
       return;
     }
     
     setSubmitting(true);
     try {
-      const response = await loginApi({ ...formData, turnstileToken });
+      const response = await loginApi({ ...formData, turnstileToken: turnstile.token });
       if (response.data.user?.role === "admin") {
+        turnstile.reset();
         await logoutApi();
         toast.error("Administrators must use the admin login page.");
         return;
@@ -63,6 +65,7 @@ export default function LoginPage() {
       toast.success("Successfully logged in!");
       navigate(returnTo, { replace: true });
     } catch (error) {
+      turnstile.reset();
       setShowResendVerification(error.statusCode === 403 && error.message?.toLowerCase().includes("verify"));
       toast.error(error.message || "Failed to log in");
     } finally {
@@ -89,7 +92,7 @@ export default function LoginPage() {
 
   return (
     <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-lg shadow-sm border border-neutral-200">
-      <SEO title="Customer Login | Qala" description="Sign in to your Qala account and manage your orders." noindex />
+      <SEO {...pageSeo.login} noindex />
       <h2 className="text-2xl font-serif font-bold text-center mb-6">
 
         Customer Login
@@ -102,7 +105,7 @@ export default function LoginPage() {
           <input
             type="email"
             name="email"
-            placeholder="example@gmail.com"
+            placeholder="you@example.com"
             required
             value={formData.email}
             onChange={handleChange}
@@ -110,8 +113,12 @@ export default function LoginPage() {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Password</label>
+          <div className="mb-1 flex items-baseline justify-between gap-4">
+            <label htmlFor="login-password" className="text-sm font-medium">Password</label>
+            <Link to="/forgot-password" className="text-sm text-neutral-600 hover:text-neutral-900 hover:underline">Forgot password?</Link>
+          </div>
           <PasswordInput
+            id="login-password"
             name="password"
             required
             placeholder="Enter password"
@@ -122,11 +129,7 @@ export default function LoginPage() {
         </div>
         
         <div className="py-2 flex justify-center">
-          <Turnstile 
-            siteKey="0x4AAAAAAEyCT9dIF1IcOxCK" 
-            onSuccess={(token) => setTurnstileToken(token)}
-            onExpire={() => setTurnstileToken(null)}
-          />
+          {turnstile.widget}
         </div>
 
         <button

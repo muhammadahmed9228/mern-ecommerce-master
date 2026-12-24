@@ -70,6 +70,20 @@ export const authLimiter = rateLimit({
     },
 });
 
+// Counts wrong passwords per account, so a stolen session can't be used to
+// guess the current password. Runs after verifyJWT.
+export const changePasswordLimiter = rateLimit({
+    windowMs: WINDOW_MS,
+    max: 10,
+    skipSuccessfulRequests: true,
+    keyGenerator: (req) => String(req.user._id),
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res, next) => {
+        next(new ApiError(429, "Too many attempts, please try again in 15 minutes"));
+    },
+});
+
 // Refresh is intentionally separate from login attempts because normal
 // session renewal can happen more frequently while several tabs are open.
 export const refreshLimiter = rateLimit({
@@ -102,6 +116,44 @@ export const verificationLimiter = rateLimit({
         next(new ApiError(429, "Too many verification attempts, please try again later"));
     },
 });
+
+// Public order lookup: 10 failed attempts per 15 minutes per IP. Customers
+// re-checking their own order are not limited.
+export const trackOrderLimiter = rateLimit({
+    windowMs: WINDOW_MS,
+    max: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res, next) => {
+        next(new ApiError(429, "Too many attempts, please try again in 15 minutes"));
+    },
+});
+
+// Public forms that store data or send email: 10 submissions per 15 minutes per
+// IP. Successful ones count too.
+const createFormLimiter = (message, max = 10) => rateLimit({
+    windowMs: WINDOW_MS,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res, next) => {
+        next(new ApiError(429, message));
+    },
+});
+
+export const reviewLimiter = createFormLimiter("Too many reviews submitted, please try again in 15 minutes");
+export const stockAlertLimiter = createFormLimiter("Too many requests, please try again in 15 minutes");
+
+export const passwordResetLimiter = createFormLimiter("Too many password reset requests, please try again in 15 minutes", 5);
+
+// Generous, because customers of one mobile network can share an IP
+export const createOrderLimiter = createFormLimiter("Too many orders from your network, please try again in 15 minutes", 30);
+
+// Saved in the background while the customer fills in the checkout form
+export const abandonedCartLimiter = createFormLimiter("Too many requests, please try again in 15 minutes", 40);
+
+export const unsubscribeLimiter = createFormLimiter("Too many requests, please try again in 15 minutes", 20);
 
 // Strict Coupon Apply Limiter: 10 attempts per 15 minutes per IP
 export const couponApplyLimiter = rateLimit({

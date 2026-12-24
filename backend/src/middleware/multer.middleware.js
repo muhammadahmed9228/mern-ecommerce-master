@@ -1,4 +1,5 @@
 import multer from "multer";
+import { ApiError } from "../utils/ApiError.js";
 
 const storage = multer.memoryStorage();
 
@@ -22,7 +23,7 @@ export const upload = multer({
         if (allowedExtensions?.includes(extension)) {
             cb(null, true);
         } else {
-            cb(new Error("Only JPG, JPEG, PNG, and WEBP images are allowed"), false);
+            cb(new ApiError(400, "Only JPG, JPEG, PNG, and WEBP images are allowed"), false);
         }
     }
 });

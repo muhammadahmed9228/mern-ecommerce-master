@@ -4,10 +4,15 @@ export const getDashboardStatsApi = () => {
     return apiClient.get("/admin/dashboard");
 };
 
+export const getAnalyticsApi = (range) => apiClient.get("/admin/analytics", { params: { range } });
+
 // Admin List APIs
 export const getAdminProductsApi = (params) => apiClient.get("/products", { params });
 export const getAdminOrdersApi = (params) => apiClient.get("/orders", { params });
 export const getAdminCustomersApi = (params) => apiClient.get("/customers", { params });
+
+// Resolves to the CSV text
+export const exportOrdersApi = (params) => apiClient.get("/admin/orders/export", { params: { ...params, format: "csv" }, responseType: "text" });
 
 // Admin Action APIs
 export const updateOrderStatusApi = (id, status) => apiClient.patch(`/orders/${id}/status`, { status });
@@ -35,6 +40,34 @@ export const uploadImageApi = (imageFile) => {
   });
 };
 
+// Store settings
+export const getAdminSettingsApi = () => apiClient.get("/settings/admin");
+export const updateSettingsApi = (changes) => apiClient.patch("/settings", changes);
+
+// Category APIs
+export const getAdminCategoriesApi = () => apiClient.get("/categories/admin");
+export const createCategoryApi = (data) => apiClient.post("/categories", data);
+export const updateCategoryApi = (id, data) => apiClient.patch(`/categories/${id}`, data);
+export const reorderCategoriesApi = (ids) => apiClient.patch("/categories/reorder", { ids });
+export const deleteCategoryApi = (id, params) => apiClient.delete(`/categories/${id}`, { params });
+
+// Bundle APIs
+export const getAdminBundlesApi = () => apiClient.get("/bundles/admin");
+export const createBundleApi = (data) => apiClient.post("/bundles", data);
+export const updateBundleApi = (id, data) => apiClient.patch(`/bundles/${id}`, data);
+export const deleteBundleApi = (id) => apiClient.delete(`/bundles/${id}`);
+
+// Review APIs
+export const getAdminReviewsApi = (params) => apiClient.get("/reviews", { params });
+export const updateReviewStatusApi = (id, status) => apiClient.patch(`/reviews/${id}`, { status });
+export const deleteReviewApi = (id) => apiClient.delete(`/reviews/${id}`);
+
+// Lookbook APIs
+export const getAdminLookbooksApi = () => apiClient.get("/lookbooks/admin");
+export const createLookbookApi = (data) => apiClient.post("/lookbooks", data);
+export const updateLookbookApi = (id, data) => apiClient.patch(`/lookbooks/${id}`, data);
+export const deleteLookbookApi = (id) => apiClient.delete(`/lookbooks/${id}`);
+
 // Hero Slide APIs
 export const getHeroSlidesApi = (params) => apiClient.get("/home/hero-slides", {params});
 export const createHeroSlideApi = (data) => apiClient.post("/home/hero-slides", data);
@@ -42,6 +75,7 @@ export const deleteHeroSlideApi = (id) => apiClient.delete(`/home/hero-slides/${
 export const updateHeroSlideApi = (id, data) => apiClient.patch(`/home/hero-slides/${id}`, data);
 
 //update, delete product (admin)
+export const getAdminProductByIdApi = (id) => apiClient.get(`/products/admin/${id}`); // Drafts too
 export const updateProductApi = (id, productData) => apiClient.patch(`/products/${id}`, productData);
 export const deleteProductApi = (id) => apiClient.delete(`/products/${id}`);
 export const updateProductStockApi = (id, data) => apiClient.patch(`/products/${id}/stock`, data);

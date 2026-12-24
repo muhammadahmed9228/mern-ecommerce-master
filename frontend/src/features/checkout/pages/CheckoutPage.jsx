@@ -2,25 +2,46 @@ import { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { Link, useNavigate, Navigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { clearCart, removeFromCart } from "../../cart/cartSlice";
-import { toggleCart } from "../../cart/cartSlice";
+import { applyCoupon, clearCart, refreshPrices, removeCoupon, removeFromCart, toggleCart } from "../../cart/cartSlice";
+import GiftLine from "../../cart/components/GiftLine";
+import useCartSummary from "../../cart/hooks/useCartSummary";
 import { calculateItemPrice } from "../../cart/cartPricing";
 import { createOrderApi, getShippingOptionsApi, validateCouponApi } from "../api/checkoutApi";
-import logoImg from "../../../assets/logo.jpeg";
-import { Turnstile } from '@marsidev/react-turnstile';
-import { applyCoupon, removeCoupon } from "../../cart/cartSlice";
+import logoImg from "../../../assets/logo.png";
 import DeleteIcon from "../../../components/DeleteIcon";
 import SEO from "../../../components/SEO";
+import { getSettingsApi } from "../../settings/api/settingsApi";
+import useFeature from "../../settings/hooks/useFeature";
+import { setSettings } from "../../settings/settingsSlice";
+import useTurnstile from "../../../hooks/useTurnstile";
+import { storeConfig } from "../../../config/storeConfig";
+import { toTrackedItems, trackInitiateCheckout } from "../../../utils/analytics";
+import { clearCheckoutId } from "../../abandonedCart/checkoutId";
+import useSaveAbandonedCart from "../../abandonedCart/hooks/useSaveAbandonedCart";
+import ChargeNote from "../../currency/components/ChargeNote";
+import useCurrency from "../../currency/hooks/useCurrency";
+import { getCheckoutTotal, getCouponDiscount } from "../checkoutTotals";
+import CouponLine from "../components/CouponLine";
+import { toOrderItems } from "../orderItems";
+
+const { bankTransfer, market } = storeConfig;
 
 export default function CheckoutPage() {
-  const { items, coupon } = useSelector((state) => state.cart);
+  const { items, coupon: savedCoupon } = useSelector((state) => state.cart);
+  const couponsEnabled = useFeature("coupons");
+  const { subtotal, bundleDiscount, cartAmount, freeShipping } = useCartSummary();
+  const coupon = couponsEnabled ? savedCoupon : null;
+  const remindersEnabled = useFeature("abandonedCart");
+  const bankTransferDiscount = useSelector((state) => state.settings.bankTransferDiscount);
   const { user, isAuthenticated } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { formatPrice } = useCurrency();
 
   const [submitting, setSubmitting] = useState(false);
+  const [priceNotice, setPriceNotice] = useState(null);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState(null);
+  const turnstile = useTurnstile();
   const [formData, setFormData] = useState({
     name: "",
     lastName: "",
@@ -30,9 +51,7 @@ export default function CheckoutPage() {
     apartment: "",
     city: "",
     postalCode: "",
-    country: "Pakistan",
-    newsOffers: false,
-    saveInfo: false,
+    country: market.country,
     paymentMethod: "COD",
     billingOption: "same",
     billingAddress: {
@@ -42,7 +61,7 @@ export default function CheckoutPage() {
       apartment: "",
       city: "",
       postalCode: "",
-      country: "Pakistan",
+      country: market.country,
       phone: "",
     },
     notes: "",
@@ -56,6 +75,15 @@ export default function CheckoutPage() {
   const [isBankNumberCopied, setIsBankNumberCopied] = useState(false);
   const idempotencyKeyRef = useRef(null);
   const copyTimeoutRef = useRef(null);
+  const isCheckoutTracked = useRef(false);
+
+  useSaveAbandonedCart({ email: formData.email, phone: formData.phone, items, paused: submitting || isSuccess });
+
+  useEffect(() => {
+    if (isCheckoutTracked.current || !items.length) return;
+    isCheckoutTracked.current = true;
+    trackInitiateCheckout(toTrackedItems(items), cartAmount);
+  }, [items, cartAmount]);
 
   useEffect(() => {
     let active = true;
@@ -97,28 +125,30 @@ export default function CheckoutPage() {
   return <Navigate to="/cart" replace />;
 }
 
-  const subtotal = items.reduce((total, item) => total + ((item.price ?? item.unitPrice ?? calculateItemPrice(item)) * item.quantity), 0);
-  
-  let discount = 0;
-  if (coupon) {
-    if (typeof coupon.discountAmount === 'number') {
-      discount = coupon.discountAmount;
-    } else if (coupon.discountType === "percentage") {
-      discount = (subtotal * coupon.discountValue) / 100;
-    } else {
-      discount = coupon.discountValue;
-    }
-  }
+  const { applies: couponApplies, discount } = getCouponDiscount(coupon, cartAmount);
 
   const shippingOption = shippingOptions[0];
-  const shippingCost = shippingOption?.cost ?? 0;
+  const hasFreeShipping = freeShipping.unlocked;
+  const shippingCost = hasFreeShipping ? 0 : shippingOption?.cost ?? 0;
+  const shippingLabel = hasFreeShipping ? "Free" : formatPrice(shippingCost);
   
-  let paymentDiscount = 0;
-  if (formData.paymentMethod === "BANK_TRANSFER") {
-    paymentDiscount = 100;
-  }
+  const paymentDiscount = formData.paymentMethod === "BANK_TRANSFER" ? bankTransferDiscount : 0;
+  const total = getCheckoutTotal({ cartAmount, couponDiscount: discount, paymentDiscount, shippingCost });
 
-  const total = Math.max(0, subtotal - discount - paymentDiscount) + shippingCost;
+  // The server refused the order because its total differs. Takes over its
+  // prices and offers, so that the total shown here is the right one.
+  const refreshOffers = async ({ items: currentPrices, cartAmount: currentAmount }) => {
+    dispatch(refreshPrices(currentPrices));
+    await Promise.all([
+      getSettingsApi().then(({ data }) => dispatch(setSettings(data))).catch(() => {}),
+      getShippingOptionsApi().then(({ data }) => setShippingOptions(data || [])).catch(() => {}),
+      couponApplies && validateCouponApi(coupon.code, currentAmount)
+        .then(({ data }) => dispatch(applyCoupon(data)))
+        .catch((error) => {
+          if (error.statusCode === 400) dispatch(removeCoupon());
+        }),
+    ]);
+  };
 
   const handleApplyCoupon = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
@@ -130,7 +160,7 @@ export default function CheckoutPage() {
     }
     setIsValidatingCoupon(true);
     try {
-      const res = await validateCouponApi(couponInput, subtotal);
+      const res = await validateCouponApi(couponInput, cartAmount);
       dispatch(applyCoupon(res.data));
       setCouponInput("");
       toast.success("Coupon applied successfully!");
@@ -159,7 +189,7 @@ export default function CheckoutPage() {
   };
 
   const handleCopyBankNumber = async () => {
-    const bankContactNumber = "03322363113";
+    const bankContactNumber = bankTransfer.contactPhone;
 
     try {
       if (navigator.clipboard?.writeText) {
@@ -224,11 +254,12 @@ export default function CheckoutPage() {
       toast.error("Shipping options are still loading. Please try again shortly.");
       return;
     }
-    if (!turnstileToken) {
+    if (!turnstile.token) {
       toast.error("Please complete the security check.");
       return;
     }
     setSubmitting(true);
+    setPriceNotice(null);
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = window.crypto?.randomUUID
         ? window.crypto.randomUUID()
@@ -264,9 +295,10 @@ export default function CheckoutPage() {
             country: formData.billingAddress.country,
             phone: formData.billingAddress.phone.trim(),
           },
-      items: items, // Redux cart items already match the required structure
-      turnstileToken,
-      couponCode: coupon?.code || null,
+      items: toOrderItems(items),
+      turnstileToken: turnstile.token,
+      couponCode: couponApplies ? coupon.code : null,
+      expectedTotal: total,
       paymentMethod: formData.paymentMethod,
       termsAccepted: formData.termsAccepted,
       idempotencyKey: idempotencyKeyRef.current,
@@ -277,40 +309,58 @@ export default function CheckoutPage() {
   
   setIsSuccess(true); // 1. Bypass the empty cart redirect
   dispatch(clearCart()); // 2. Clear the cart safely
+  clearCheckoutId();
   toast.success("Order placed successfully!");
   
-  navigate("/order-success", { 
-    state: { orderNumber: response.data.orderNumber } 
+  const { orderNumber, pricing, coupon: usedCoupon, items: orderedItems } = response.data;
+  navigate("/order-success", {
+    state: {
+      orderNumber,
+      purchase: {
+        orderId: orderNumber,
+        total: pricing.total,
+        shipping: pricing.shippingCost,
+        coupon: usedCoupon?.code,
+        items: toTrackedItems(orderedItems.filter((item) => !item.isGift)),
+      },
+    },
   });
 } catch (error) {
-  toast.error(error.message || "Failed to place order.");
+  turnstile.reset();
+  const current = error.statusCode === 409 ? error.data?.errors?.[0] : null;
+  if (current?.items) {
+    await refreshOffers(current);
+    setPriceNotice(error.message);
+  } else {
+    toast.error(error.message || "Failed to place order.");
+  }
 } finally {
   setSubmitting(false);
 }
   };
 
   return (
-    <div className="min-h-screen bg-qala-cream">
-      <SEO title="Checkout | Qala" description="Complete your Qala order securely with delivery and payment details." noindex />
-      <header className="sticky top-0 z-40 border-b border-qala-champagne bg-qala-cream/95 backdrop-blur-md">
+    <div className="min-h-screen bg-brand-background">
+      <SEO title={`Checkout | ${storeConfig.name}`} description={`Complete your ${storeConfig.name} order securely with delivery and payment details.`} noindex />
+      <header className="sticky top-0 z-40 border-b border-brand-secondary bg-brand-background/95 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" aria-label="Qala home" className="flex items-center gap-2">
-            <img src={logoImg} alt="Qala Logo" className="h-10 w-auto object-contain" />
-            <span className="hidden text-sm font-semibold uppercase tracking-[0.2em] text-qala-espresso sm:inline">Qala</span>
+          <Link to="/" aria-label={`${storeConfig.name} home`} className="flex items-center gap-2">
+            <img src={logoImg} alt={`${storeConfig.name} logo`} className="h-10 w-auto object-contain" />
+            <span className="hidden text-sm font-semibold uppercase tracking-[0.2em] text-brand-dark sm:inline">{storeConfig.name}</span>
           </Link>
 
-          <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.12em] text-qala-espresso sm:gap-5">
+          <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.12em] text-brand-dark sm:gap-5">
             <button
               type="button"
               onClick={() => dispatch(toggleCart())}
               aria-label="Open cart"
-              className="relative flex h-9 w-9 items-center justify-center text-qala-espresso transition hover:text-qala-bronze"
+              className="relative flex h-9 w-9 items-center justify-center text-brand-dark transition hover:text-brand-primary"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h2l1.4 11.2a2 2 0 0 0 2 1.8h7.8a2 2 0 0 0 2-1.6L20.5 8H5.4" />
                 <path strokeLinecap="round" d="M9 20h.01M17 20h.01" />
               </svg>
-              {items.length > 0 && <span className="absolute right-0 top-0 min-w-4 rounded-full bg-qala-bronze px-1 text-center text-[9px] font-bold text-white">{items.reduce((total, item) => total + item.quantity, 0)}</span>}
+              {items.length > 0 && <span className="absolute right-0 top-0 min-w-4 rounded-full bg-brand-primary px-1 text-center text-[9px] font-bold text-white">{items.reduce((total, item) => total + item.quantity, 0)}</span>}
             </button>
           </div>
         </div>
@@ -328,16 +378,17 @@ export default function CheckoutPage() {
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-semibold">Contact</h3>
                 {!isAuthenticated && (
-                  <Link to="/login" className="text-sm text-qala-bronze hover:underline">Sign in</Link>
+                  <Link to="/login" className="text-sm text-brand-primary hover:underline">Sign in</Link>
                 )}
               </div>
               <div className="space-y-4">
                 <div>
-                  <input type="text" placeholder="Email or mobile phone number" name="email" required value={formData.email} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
-                </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <input type="checkbox" id="newsOffers" name="newsOffers" checked={formData.newsOffers} onChange={handleChange} className="w-4 h-4 text-qala-bronze rounded focus:ring-qala-bronze" />
-                  <label htmlFor="newsOffers" className="text-sm text-neutral-600">Email me with news and offers</label>
+                  <input type="email" placeholder="Email address" aria-label="Email address" autoComplete="email" name="email" required value={formData.email} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" aria-describedby={remindersEnabled ? "email-notice" : undefined} />
+                  {remindersEnabled && (
+                    <p id="email-notice" className="mt-2 text-xs leading-relaxed text-neutral-600">
+                      We save your cart and contact details as you type, and may email you one reminder if you don't finish your order. You can unsubscribe at any time. <Link to="/privacy-policy" className="underline underline-offset-2 hover:text-brand-primary">Privacy policy</Link>
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -347,30 +398,26 @@ export default function CheckoutPage() {
               <h3 className="text-xl font-semibold mb-4">Delivery</h3>
               <div className="space-y-3 flex flex-col">
                 <div>
-                  <select name="country" value={formData.country} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze">
-                    <option value="Pakistan">Pakistan</option>
+                  <select name="country" value={formData.country} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary">
+                    <option value={market.country}>{market.country}</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <input type="text" placeholder="First name (optional)" name="name" value={formData.name} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
-                  <input type="text" placeholder="Last name" name="lastName" value={formData.lastName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                  <input type="text" placeholder="First name (optional)" name="name" value={formData.name} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
+                  <input type="text" placeholder="Last name" name="lastName" value={formData.lastName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                 </div>
                 <div>
-                  <input type="text" placeholder="Address" name="address" required value={formData.address} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                  <input type="text" placeholder="Address" name="address" required value={formData.address} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                 </div>
                 <div>
-                  <input type="text" placeholder="Apartment, suite, etc. (optional)" name="apartment" value={formData.apartment} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                  <input type="text" placeholder="Apartment, suite, etc. (optional)" name="apartment" value={formData.apartment} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <input type="text" placeholder="City" name="city" required value={formData.city} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
-                  <input type="text" placeholder="Postal code (optional)" name="postalCode" value={formData.postalCode} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                  <input type="text" placeholder="City" name="city" required value={formData.city} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
+                  <input type="text" placeholder="Postal code (optional)" name="postalCode" value={formData.postalCode} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                 </div>
                 <div>
-                  <input type="text" placeholder="Phone" name="phone" required value={formData.phone} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
-                </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <input type="checkbox" id="saveInfo" name="saveInfo" checked={formData.saveInfo} onChange={handleChange} className="w-4 h-4 text-qala-bronze rounded focus:ring-qala-bronze" />
-                  <label htmlFor="saveInfo" className="text-sm text-neutral-600">Save this information for next time</label>
+                  <input type="text" placeholder="Phone" name="phone" required value={formData.phone} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                 </div>
               </div>
             </div>
@@ -378,10 +425,10 @@ export default function CheckoutPage() {
             {/* Shipping method */}
             <div className="mt-8">
               <h3 className="text-xl font-semibold mb-4">Shipping method</h3>
-              <div className="bg-neutral-50 p-4 border border-qala-bronze/50 rounded-md bg-blue-50/30">
+              <div className="bg-neutral-50 p-4 border border-brand-primary/50 rounded-md bg-blue-50/30">
                 <div className="flex justify-between items-center gap-4">
                   <span className="text-sm text-neutral-700">{shippingLoading ? "Loading shipping options..." : shippingOption?.name || "Unavailable"}</span>
-                  <span className="text-sm font-semibold">{shippingOption ? `Rs. ${shippingCost.toLocaleString()}` : "—"}</span>
+                  <span className="text-sm font-semibold">{shippingOption ? shippingLabel : "—"}</span>
                 </div>
                 {shippingOption && <p className="mt-1 text-xs text-neutral-500">Estimated delivery: {shippingOption.minDays}–{shippingOption.maxDays} business days.</p>}
               </div>
@@ -394,30 +441,30 @@ export default function CheckoutPage() {
               
               <div className="bg-white border border-neutral-200 rounded-md overflow-hidden">
                 <label className={`flex items-center space-x-3 p-4 border-b border-neutral-200 cursor-pointer ${formData.paymentMethod === 'COD' ? 'bg-neutral-50/50' : ''}`}>
-                  <input type="radio" name="paymentMethod" value="COD" checked={formData.paymentMethod === 'COD'} onChange={handleChange} className="w-4 h-4 text-qala-bronze focus:ring-qala-bronze" />
+                  <input type="radio" name="paymentMethod" value="COD" checked={formData.paymentMethod === 'COD'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
                   <span className="font-medium text-sm">Cash on Delivery (COD)</span>
                 </label>
                 
-                <div className="flex flex-col">
+                {bankTransfer.accountNumber && <div className="flex flex-col">
                   <label className={`flex items-center space-x-3 p-4 cursor-pointer ${formData.paymentMethod === 'BANK_TRANSFER' ? 'bg-blue-50 border-b border-blue-100' : ''}`}>
-                    <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={formData.paymentMethod === 'BANK_TRANSFER'} onChange={handleChange} className="w-4 h-4 text-qala-bronze focus:ring-qala-bronze" />
-                    <span className="font-medium text-sm">Bank Transfer (prepaid) — get Rs. 100 off</span>
+                    <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={formData.paymentMethod === 'BANK_TRANSFER'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
+                    <span className="font-medium text-sm">Bank Transfer (prepaid){bankTransferDiscount > 0 && `, get ${formatPrice(bankTransferDiscount)} off`}</span>
                   </label>
                   {formData.paymentMethod === 'BANK_TRANSFER' && (
                     <div className="bg-neutral-50 p-5 text-sm text-neutral-700 leading-relaxed border-t border-neutral-200">
-                      <p className="mb-2 font-semibold text-qala-espresso">Pay by Bank Transfer</p>
-                      Bank: HBL<br />
-                      Account Title: Shafaq Alam<br />
-                      Account Number: 50397000729261<br />
-                      <span className="mt-1 flex flex-wrap items-center gap-2">
+                      <p className="mb-2 font-semibold text-brand-dark">Pay by Bank Transfer</p>
+                      Bank: {bankTransfer.bankName}<br />
+                      Account Title: {bankTransfer.accountTitle}<br />
+                      Account Number: {bankTransfer.accountNumber}<br />
+                      {bankTransfer.contactPhone && <span className="mt-1 flex flex-wrap items-center gap-2">
                         <span>Share Screenshot Back of Payment on this number:</span>
                         <button
                           type="button"
                           onClick={handleCopyBankNumber}
-                          className="font-semibold text-qala-espresso underline decoration-qala-bronze underline-offset-2 transition-colors hover:text-qala-bronze"
+                          className="font-semibold text-brand-dark underline decoration-brand-primary underline-offset-2 transition-colors hover:text-brand-primary"
                           aria-label="Copy payment contact number"
                         >
-                          03322363113
+                          {bankTransfer.contactPhone}
                         </button>
                         <button
                           type="button"
@@ -425,7 +472,7 @@ export default function CheckoutPage() {
                           className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
                             isBankNumberCopied
                               ? "border-green-600 bg-green-600 text-white"
-                              : "border-qala-bronze text-qala-espresso hover:bg-qala-champagne"
+                              : "border-brand-primary text-brand-dark hover:bg-brand-secondary"
                           }`}
                           aria-label={isBankNumberCopied ? "Number copied" : "Copy payment contact number"}
                         >
@@ -449,10 +496,10 @@ export default function CheckoutPage() {
                             </>
                           )}
                         </button>
-                      </span>
+                      </span>}
                     </div>
                   )}
-                </div>
+                </div>}
               </div>
             </div>
 
@@ -461,38 +508,38 @@ export default function CheckoutPage() {
               <h3 className="text-xl font-semibold mb-4">Billing address</h3>
               <div className="bg-white border border-neutral-200 rounded-md overflow-hidden">
                 <label className={`flex items-center space-x-3 p-4 border-b border-neutral-200 cursor-pointer ${formData.billingOption === 'same' ? 'bg-neutral-50/50' : ''}`}>
-                  <input type="radio" name="billingOption" value="same" checked={formData.billingOption === 'same'} onChange={handleChange} className="w-4 h-4 text-qala-bronze focus:ring-qala-bronze" />
+                  <input type="radio" name="billingOption" value="same" checked={formData.billingOption === 'same'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
                   <span className="font-medium text-sm">Same as shipping address</span>
                 </label>
                 
                 <div className="flex flex-col">
                   <label className={`flex items-center space-x-3 p-4 cursor-pointer ${formData.billingOption === 'different' ? 'bg-blue-50 border-b border-blue-100' : ''}`}>
-                    <input type="radio" name="billingOption" value="different" checked={formData.billingOption === 'different'} onChange={handleChange} className="w-4 h-4 text-qala-bronze focus:ring-qala-bronze" />
+                    <input type="radio" name="billingOption" value="different" checked={formData.billingOption === 'different'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
                     <span className="font-medium text-sm">Use a different billing address</span>
                   </label>
                   {formData.billingOption === 'different' && (
                     <div className="bg-neutral-50 p-5 space-y-3 flex flex-col border-t border-neutral-200">
                       <div>
-                        <select name="billingAddress.country" value={formData.billingAddress.country} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze">
-                          <option value="Pakistan">Pakistan</option>
+                        <select name="billingAddress.country" value={formData.billingAddress.country} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary">
+                          <option value={market.country}>{market.country}</option>
                         </select>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <input type="text" placeholder="First name (optional)" name="billingAddress.firstName" value={formData.billingAddress.firstName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
-                        <input type="text" placeholder="Last name" name="billingAddress.lastName" value={formData.billingAddress.lastName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                        <input type="text" placeholder="First name (optional)" name="billingAddress.firstName" value={formData.billingAddress.firstName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
+                        <input type="text" placeholder="Last name" name="billingAddress.lastName" value={formData.billingAddress.lastName} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                       </div>
                       <div>
-                        <input type="text" placeholder="Address" name="billingAddress.address" required value={formData.billingAddress.address} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                        <input type="text" placeholder="Address" name="billingAddress.address" required value={formData.billingAddress.address} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                       </div>
                       <div>
-                        <input type="text" placeholder="Apartment, suite, etc. (optional)" name="billingAddress.apartment" value={formData.billingAddress.apartment} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                        <input type="text" placeholder="Apartment, suite, etc. (optional)" name="billingAddress.apartment" value={formData.billingAddress.apartment} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <input type="text" placeholder="City" name="billingAddress.city" required value={formData.billingAddress.city} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
-                        <input type="text" placeholder="Postal code (optional)" name="billingAddress.postalCode" value={formData.billingAddress.postalCode} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                        <input type="text" placeholder="City" name="billingAddress.city" required value={formData.billingAddress.city} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
+                        <input type="text" placeholder="Postal code (optional)" name="billingAddress.postalCode" value={formData.billingAddress.postalCode} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                       </div>
                       <div>
-                        <input type="text" placeholder="Phone (optional)" name="billingAddress.phone" value={formData.billingAddress.phone} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-qala-bronze focus:border-qala-bronze" />
+                        <input type="text" placeholder="Phone (optional)" name="billingAddress.phone" value={formData.billingAddress.phone} onChange={handleChange} className="w-full px-4 py-3 border border-neutral-300 rounded-md focus:outline-none focus:ring-1 focus:ring-brand-primary focus:border-brand-primary" />
                       </div>
                     </div>
                   )}
@@ -513,7 +560,7 @@ export default function CheckoutPage() {
                   <button
                     type="button"
                     onClick={() => setIsMobileSummaryExpanded(!isMobileSummaryExpanded)}
-                    className="text-xs font-semibold text-qala-bronze hover:underline flex items-center gap-1 focus:outline-none"
+                    className="text-xs font-semibold text-brand-primary hover:underline flex items-center gap-1 focus:outline-none"
                   >
                     <span>{isMobileSummaryExpanded ? "Show 1 item" : `View all (${items.length})`}</span>
                     <svg
@@ -532,7 +579,7 @@ export default function CheckoutPage() {
               {isMobileSummaryExpanded ? (
                 <div className="space-y-3 max-h-60 overflow-y-auto pr-1 divide-y divide-neutral-100">
                   {items.map((item) => (
-                    <div key={item.sku || `${item.productId}-${item.color}-${item.size}`} className="flex gap-3 text-sm pt-3 first:pt-0">
+                    <div key={item.cartItemId} className="flex gap-3 text-sm pt-3 first:pt-0">
                       <div className="relative flex-shrink-0">
                         <Link to={`/products/${item.productId}`}>
                           <img src={item.image} alt={item.name} className="w-16 h-20 object-cover rounded border border-neutral-200" />
@@ -543,10 +590,11 @@ export default function CheckoutPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <Link to={`/products/${item.productId}`}>
-                          <p className="font-semibold text-neutral-900 truncate hover:text-qala-bronze">{item.name}</p>
+                          <p className="font-semibold text-neutral-900 truncate hover:text-brand-primary">{item.name}</p>
                         </Link>
                         <p className="text-neutral-500 text-xs mt-0.5">{item.color} / {item.size}</p>
-                        <p className="font-medium text-neutral-900 mt-1">Rs. {(calculateItemPrice(item) * item.quantity).toLocaleString()}</p>
+                        {item.bundle && <p className="text-brand-primary text-xs">Part of {item.bundle.title}</p>}
+                        <p className="font-medium text-neutral-900 mt-1">{formatPrice(calculateItemPrice(item) * item.quantity)}</p>
                       </div>
                       <button
                         type="button"
@@ -574,10 +622,11 @@ export default function CheckoutPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <Link to={`/products/${items[0].productId}`}>
-                          <p className="font-semibold text-neutral-900 truncate hover:text-qala-bronze">{items[0].name}</p>
+                          <p className="font-semibold text-neutral-900 truncate hover:text-brand-primary">{items[0].name}</p>
                         </Link>
                         <p className="text-neutral-500 text-xs mt-0.5">{items[0].color} / {items[0].size}</p>
-                        <p className="font-medium text-neutral-900 mt-1">Rs. {(calculateItemPrice(items[0]) * items[0].quantity).toLocaleString()}</p>
+                        {items[0].bundle && <p className="text-brand-primary text-xs">Part of {items[0].bundle.title}</p>}
+                        <p className="font-medium text-neutral-900 mt-1">{formatPrice(calculateItemPrice(items[0]) * items[0].quantity)}</p>
                       </div>
                       <button
                         type="button"
@@ -594,7 +643,7 @@ export default function CheckoutPage() {
                     <button
                       type="button"
                       onClick={() => setIsMobileSummaryExpanded(true)}
-                      className="mt-2 text-xs text-neutral-500 hover:text-qala-bronze underline block text-left"
+                      className="mt-2 text-xs text-neutral-500 hover:text-brand-primary underline block text-left"
                     >
                       +{items.length - 1} more {items.length - 1 === 1 ? "item" : "items"} in your order (Click to view)
                     </button>
@@ -602,49 +651,45 @@ export default function CheckoutPage() {
                 </div>
               )}
 
+              <GiftLine />
+
               {/* Price Breakdown */}
               <div className="border-t border-neutral-200 pt-3 space-y-2 text-sm">
                 <div className="flex justify-between text-neutral-600">
                   <span>Subtotal</span>
-                  <span>Rs. {subtotal.toLocaleString()}</span>
+                  <span>{formatPrice(subtotal)}</span>
                 </div>
 
-                {coupon && (
-                  <div className="flex justify-between text-green-600 font-medium">
-                    <div className="flex items-center gap-2">
-                      <span>Discount ({coupon.code})</span>
-                      <button 
-                        type="button"
-                        onClick={() => dispatch(removeCoupon())}
-                        className="text-xs text-red-500 hover:underline"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                    <span>-Rs. {discount.toLocaleString()}</span>
+                {bundleDiscount > 0 && (
+                  <div className="flex justify-between text-green-700 font-medium">
+                    <span>Bundle savings</span>
+                    <span>-{formatPrice(bundleDiscount)}</span>
                   </div>
                 )}
 
+                {coupon && <CouponLine coupon={coupon} cartAmount={cartAmount} />}
+
                 {paymentDiscount > 0 && (
                   <div className="flex justify-between text-blue-600 font-medium">
-                    <span>Bank Transfer Promo</span>
-                    <span>-Rs. {paymentDiscount.toLocaleString()}</span>
+                    <span>Bank transfer discount</span>
+                    <span>-{formatPrice(paymentDiscount)}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-neutral-600">
                   <span>Shipping</span>
-                  <span>Rs. {shippingCost.toLocaleString()}</span>
+                  <span>{shippingLabel}</span>
                 </div>
 
                 <div className="border-t border-neutral-200 pt-2 flex justify-between font-bold text-lg text-neutral-900">
                   <span>Total</span>
-                  <span>Rs. {total.toLocaleString()}</span>
+                  <span>{formatPrice(total)}</span>
                 </div>
+                <ChargeNote amount={total} />
               </div>
 
               {/* Coupon Code Input for Mobile */}
-              <div className="mt-2 flex gap-2">
+              {couponsEnabled && <div className="mt-2 flex gap-2">
                 <input
                   type="text"
                   placeholder="Coupon Code"
@@ -656,7 +701,7 @@ export default function CheckoutPage() {
                       handleApplyCoupon(e);
                     }
                   }}
-                  className="w-full border border-neutral-300 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 outline-none rounded-md focus:bg-white focus:border-qala-bronze"
+                  className="w-full border border-neutral-300 bg-neutral-50 px-3 py-2 text-sm text-neutral-900 outline-none rounded-md focus:bg-white focus:border-brand-primary"
                 />
                 <button
                   type="button"
@@ -666,31 +711,31 @@ export default function CheckoutPage() {
                 >
                   {isValidatingCoupon ? "Applying..." : "Apply"}
                 </button>
-              </div>
+              </div>}
             </div>
 
             <div className="py-2 flex justify-center">
-              <Turnstile 
-                siteKey="0x4AAAAAAEyCT9dIF1IcOxCK" 
-                onSuccess={(token) => setTurnstileToken(token)}
-                onExpire={() => setTurnstileToken(null)}
-              />
+              {turnstile.widget}
             </div>
 
             <p className="text-sm text-neutral-600">
-              Estimated delivery: <strong className="text-qala-espresso">2–5 business days</strong> after order confirmation. Custom or made-to-order items may require additional processing time.
+              Estimated delivery: <strong className="text-brand-dark">2–5 business days</strong> after order confirmation. Custom or made-to-order items may require additional processing time.
             </p>
 
             <label className="flex items-start gap-3 text-sm text-neutral-700">
-              <input type="checkbox" name="termsAccepted" checked={formData.termsAccepted} onChange={handleChange} className="mt-1 h-4 w-4 rounded border-neutral-300 accent-qala-espresso" />
-              <span>I agree to the <Link to="/terms-and-conditions" className="font-semibold text-qala-bronze hover:underline">Terms & Conditions</Link>.</span>
+              <input type="checkbox" name="termsAccepted" checked={formData.termsAccepted} onChange={handleChange} className="mt-1 h-4 w-4 rounded border-neutral-300 accent-brand-dark" />
+              <span>I agree to the <Link to="/terms-and-conditions" className="font-semibold text-brand-primary hover:underline">Terms & Conditions</Link>.</span>
             </label>
 
             <p className="text-xs leading-relaxed text-neutral-500">
-              Please review our <Link to="/shipping-policy" className="text-qala-bronze hover:underline">Shipping Policy</Link>, <Link to="/refund-policy" className="text-qala-bronze hover:underline">Returns & Refunds</Link>, and <Link to="/privacy-policy" className="text-qala-bronze hover:underline">Privacy Policy</Link> before completing your order.
+              Please review our <Link to="/shipping-policy" className="text-brand-primary hover:underline">Shipping Policy</Link>, <Link to="/refund-policy" className="text-brand-primary hover:underline">Returns & Refunds</Link>, and <Link to="/privacy-policy" className="text-brand-primary hover:underline">Privacy Policy</Link> before completing your order.
             </p>
 
-            <button type="submit" disabled={submitting} className="w-full bg-qala-espresso text-white py-4 rounded-md hover:bg-[#126298] transition font-bold text-lg disabled:opacity-50">
+            {priceNotice && (
+              <p role="alert" className="border-l-2 border-brand-primary bg-brand-secondary/30 px-4 py-3 text-sm text-brand-dark">{priceNotice}</p>
+            )}
+
+            <button type="submit" disabled={submitting} className="w-full bg-brand-dark text-white py-4 rounded-md hover:bg-brand-primary transition font-bold text-lg disabled:opacity-50">
               {submitting ? "Processing Order..." : "Complete order"}
             </button>
           </form>
@@ -699,9 +744,9 @@ export default function CheckoutPage() {
         {/* Order Summary (Desktop Sidebar only) */}
         <div className="hidden lg:block lg:w-96 h-fit bg-neutral-50 border-l border-neutral-200 p-6 space-y-4">
           <h3 className="text-lg font-bold border-b border-neutral-200 pb-3">Order Summary</h3>
-          <div className="space-y-4 mb-4 max-h-60 overflow-y-auto pr-2">
+          <div className="space-y-4 mb-4 max-h-80 overflow-y-auto pt-2 pr-2">
             {items.map((item) => (
-              <div key={item.sku} className="flex gap-3 text-sm">
+              <div key={item.cartItemId} className="flex gap-3 text-sm">
                 <div className="relative">
                   <Link to={`/products/${item.productId}`}>
                     <img src={item.image} alt={item.name} className="w-16 h-20 object-cover rounded border border-neutral-200 hover:opacity-80 transition" />
@@ -710,10 +755,11 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex-1">
                   <Link to={`/products/${item.productId}`}>
-                    <p className="font-semibold line-clamp-1 hover:text-qala-bronze">{item.name}</p>
+                    <p className="font-semibold line-clamp-1 hover:text-brand-primary">{item.name}</p>
                   </Link>
                   <p className="text-neutral-500 text-xs">{item.color} / {item.size}</p>
-                  <p className="font-medium mt-1">Rs. {(calculateItemPrice(item) * item.quantity).toLocaleString()}</p>
+                  {item.bundle && <p className="text-brand-primary text-xs">Part of {item.bundle.title}</p>}
+                  <p className="font-medium mt-1">{formatPrice(calculateItemPrice(item) * item.quantity)}</p>
                 </div>
                 <button
                   type="button"
@@ -727,44 +773,40 @@ export default function CheckoutPage() {
               </div>
             ))}
           </div>
+          <GiftLine />
           <div className="flex justify-between text-neutral-600 border-t border-neutral-200 pt-4">
             <span>Subtotal</span>
-            <span>Rs. {subtotal.toLocaleString()}</span>
+            <span>{formatPrice(subtotal)}</span>
           </div>
 
-          {coupon && (
-            <div className="flex justify-between text-green-600 font-medium">
-              <div className="flex items-center gap-2">
-                <span>Discount ({coupon.code})</span>
-                <button 
-                  onClick={() => dispatch(removeCoupon())}
-                  className="text-xs text-red-500 hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-              <span>-Rs. {discount.toLocaleString()}</span>
+          {bundleDiscount > 0 && (
+            <div className="flex justify-between text-green-700 font-medium">
+              <span>Bundle savings</span>
+              <span>-{formatPrice(bundleDiscount)}</span>
             </div>
           )}
 
+          {coupon && <CouponLine coupon={coupon} cartAmount={cartAmount} />}
+
           {paymentDiscount > 0 && (
             <div className="flex justify-between text-blue-600 font-medium">
-              <span>Bank Transfer Promo</span>
-              <span>-Rs. {paymentDiscount.toLocaleString()}</span>
+              <span>Bank transfer discount</span>
+              <span>-{formatPrice(paymentDiscount)}</span>
             </div>
           )}
 
           <div className="flex justify-between text-neutral-600">
             <span>Shipping</span>
-            <span>Rs. {shippingCost.toLocaleString()}</span>
+            <span>{shippingLabel}</span>
           </div>
           <div className="border-t border-neutral-200 pt-3 flex justify-between font-bold text-xl">
             <span>Total</span>
-            <span>Rs. {total.toLocaleString()}</span>
+            <span>{formatPrice(total)}</span>
           </div>
+          <ChargeNote amount={total} />
 
           {/* Coupon Input Form */}
-          <form onSubmit={handleApplyCoupon} className="mt-4 flex gap-2">
+          {couponsEnabled && <form onSubmit={handleApplyCoupon} className="mt-4 flex gap-2">
             <input
               type="text"
               placeholder="Coupon Code"
@@ -779,7 +821,7 @@ export default function CheckoutPage() {
             >
               {isValidatingCoupon ? "Applying..." : "Apply"}
             </button>
-          </form>
+          </form>}
         </div>
       </div>
     </div>

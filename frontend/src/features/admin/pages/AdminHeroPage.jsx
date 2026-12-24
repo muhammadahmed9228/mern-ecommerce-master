@@ -95,11 +95,11 @@ export default function AdminHeroPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-serif font-bold text-qala-espresso">Homepage Carousel</h1>
+        <h1 className="text-2xl font-serif font-bold text-brand-dark">Homepage Carousel</h1>
         {!showForm && (
           <button
             onClick={() => setShowForm(true)}
-            className="bg-qala-espresso px-4 py-2 text-sm text-white transition hover:bg-qala-bronze"
+            className="bg-brand-dark px-4 py-2 text-sm text-white transition hover:bg-brand-primary"
           >
             + Add Slide
           </button>
@@ -122,7 +122,7 @@ export default function AdminHeroPage() {
       <button type="button" onClick={() => setShowFilters((open) => !open)} className="mb-3 w-full rounded-md border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 md:hidden">
         {showFilters ? "Hide Search & Filters" : "Search & Filter"}
       </button>
-      <div className={`${showFilters ? "flex" : "hidden md:flex"} items-center justify-between rounded-lg border border-qala-champagne bg-white p-4 shadow-sm`}>
+      <div className={`${showFilters ? "flex" : "hidden md:flex"} items-center justify-between rounded-lg border border-brand-secondary bg-white p-4 shadow-sm`}>
         <div className="flex items-center gap-2">
           <label className="text-sm font-medium text-neutral-600">Show:</label>
           <select
@@ -174,7 +174,7 @@ export default function AdminHeroPage() {
               <div
                 key={slide._id}
                 onClick={() => setSelectedSlide(slide)}
-                className="group relative cursor-pointer overflow-hidden rounded-lg border border-qala-champagne bg-white shadow-sm"
+                className="group relative cursor-pointer overflow-hidden rounded-lg border border-brand-secondary bg-white shadow-sm"
               >
                 <img
                   src={slide.image.url}
@@ -200,13 +200,13 @@ export default function AdminHeroPage() {
                 <div className="absolute right-2 top-2 flex gap-2 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100">
                   <button
                     onClick={(e) => { e.stopPropagation(); setSelectedSlide(slide); }}
-                    className="rounded-md bg-qala-bronze p-2 text-white shadow transition hover:bg-qala-espresso"
+                    className="rounded-md bg-brand-primary p-2 text-white shadow transition hover:bg-brand-dark"
                   >
                     👁️
                   </button>
                   <button
                     onClick={(e) => { e.stopPropagation(); handleEdit(slide); }}
-                    className="rounded-md border border-qala-champagne bg-qala-cream p-2 text-qala-espresso shadow hover:bg-qala-champagne"
+                    className="rounded-md border border-brand-secondary bg-brand-background p-2 text-brand-dark shadow hover:bg-brand-secondary"
                   >
                     Edit
                   </button>

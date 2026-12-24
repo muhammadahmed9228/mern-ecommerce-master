@@ -1,20 +1,28 @@
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { formatPrice } from "../../../utils/formatPrice";
 import {
   deleteAnnouncementApi,
   getAdminAnnouncementsApi,
   saveAnnouncementApi,
   toggleAnnouncementStatusApi,
 } from "../api/adminApi";
+import { getThemeColor } from "../../../utils/themeColor";
 
-const initialForm = {
+// Read on use: the theme CSS may not be loaded yet when this module is.
+const defaultColors = {
+  get background() { return getThemeColor("--color-brand-dark", "#111111"); },
+  get text() { return getThemeColor("--color-brand-secondary", "#FFFFFF"); },
+};
+
+const createInitialForm = () => ({
   id: "",
   message: "",
   link: "",
   activeStatus: true,
-  backgroundColor: "#30251E",
-  textColor: "#D8C8B6",
-};
+  backgroundColor: defaultColors.background,
+  textColor: defaultColors.text,
+});
 
 const isSafeLink = (link) => {
   const value = String(link || "").trim();
@@ -31,7 +39,7 @@ const isSafeLink = (link) => {
 
 export default function AdminAnnouncementsPage() {
   const [announcements, setAnnouncements] = useState([]);
-  const [form, setForm] = useState(initialForm);
+  const [form, setForm] = useState(createInitialForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -63,8 +71,8 @@ export default function AdminAnnouncementsPage() {
             message: currentActive.message || "",
             link: currentActive.link || "",
             activeStatus: Boolean(currentActive.activeStatus),
-            backgroundColor: currentActive.backgroundColor || "#30251E",
-            textColor: currentActive.textColor || "#D8C8B6",
+            backgroundColor: currentActive.backgroundColor || defaultColors.background,
+            textColor: currentActive.textColor || defaultColors.text,
           });
         }
       })
@@ -102,7 +110,7 @@ export default function AdminAnnouncementsPage() {
         textColor: form.textColor,
       });
       toast.success(form.id ? "Announcement updated successfully" : "Announcement created successfully");
-      setForm(initialForm);
+      setForm(createInitialForm());
       await loadAnnouncements();
     } catch (error) {
       toast.error(error.message || "Failed to save announcement");
@@ -117,8 +125,8 @@ export default function AdminAnnouncementsPage() {
       message: announcement.message || "",
       link: announcement.link || "",
       activeStatus: Boolean(announcement.activeStatus),
-      backgroundColor: announcement.backgroundColor || "#30251E",
-      textColor: announcement.textColor || "#D8C8B6",
+      backgroundColor: announcement.backgroundColor || defaultColors.background,
+      textColor: announcement.textColor || defaultColors.text,
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -138,7 +146,7 @@ export default function AdminAnnouncementsPage() {
     try {
       await deleteAnnouncementApi(id);
       toast.success("Announcement deleted successfully");
-      if (form.id === id) setForm(initialForm);
+      if (form.id === id) setForm(createInitialForm());
       await loadAnnouncements();
     } catch (error) {
       toast.error(error.message || "Failed to delete announcement");
@@ -148,10 +156,10 @@ export default function AdminAnnouncementsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-qala-bronze">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-brand-primary">
           Storefront messaging
         </p>
-        <h1 className="mt-2 text-3xl font-serif font-bold text-qala-espresso">
+        <h1 className="mt-2 text-3xl font-serif font-bold text-brand-dark">
           Announcement Bar
         </h1>
         <p className="mt-2 text-sm text-neutral-600">
@@ -160,15 +168,15 @@ export default function AdminAnnouncementsPage() {
       </div>
 
       {/* Live Preview Card */}
-      <div className="rounded border border-qala-champagne bg-white p-4 shadow-sm">
+      <div className="rounded border border-brand-secondary bg-white p-4 shadow-sm">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
           Live Storefront Preview
         </p>
         <div
           className="relative flex min-h-9 items-center justify-center rounded px-8 py-2 text-center text-[10px] font-semibold uppercase tracking-[0.16em] sm:text-[11px]"
           style={{
-            backgroundColor: form.backgroundColor || "#30251E",
-            color: form.textColor || "#D8C8B6",
+            backgroundColor: form.backgroundColor || defaultColors.background,
+            color: form.textColor || defaultColors.text,
           }}
         >
           <span className="truncate">
@@ -186,8 +194,8 @@ export default function AdminAnnouncementsPage() {
       </div>
 
       {/* Form Card */}
-      <form onSubmit={handleSubmit} className="space-y-4 rounded border border-qala-champagne bg-white p-5 shadow-sm">
-        <h2 className="text-base font-serif font-bold text-qala-espresso">
+      <form onSubmit={handleSubmit} className="space-y-4 rounded border border-brand-secondary bg-white p-5 shadow-sm">
+        <h2 className="text-base font-serif font-bold text-brand-dark">
           {form.id ? "Edit Announcement" : "Create New Announcement"}
         </h2>
 
@@ -200,8 +208,8 @@ export default function AdminAnnouncementsPage() {
             maxLength={240}
             value={form.message}
             onChange={(e) => setForm({ ...form, message: e.target.value })}
-            className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
-            placeholder="e.g. Free shipping on all orders over Rs. 3,000 this week"
+            className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
+            placeholder={`e.g. Free shipping on all orders over ${formatPrice(3000)} this week`}
           />
           <p className="mt-1 text-xs text-neutral-400">{form.message.length}/240 characters</p>
         </div>
@@ -213,7 +221,7 @@ export default function AdminAnnouncementsPage() {
           <input
             value={form.link}
             onChange={(e) => setForm({ ...form, link: e.target.value })}
-            className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
+            className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
             placeholder="e.g. /products or https://..."
           />
         </div>
@@ -224,7 +232,7 @@ export default function AdminAnnouncementsPage() {
               type="checkbox"
               checked={form.activeStatus}
               onChange={(e) => setForm({ ...form, activeStatus: e.target.checked })}
-              className="h-4 w-4 rounded border-neutral-300 accent-qala-espresso"
+              className="h-4 w-4 rounded border-neutral-300 accent-brand-dark"
             />
             Make this active now
           </label>
@@ -254,14 +262,14 @@ export default function AdminAnnouncementsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="bg-qala-espresso px-5 py-2 text-sm font-semibold text-white transition hover:bg-qala-bronze disabled:opacity-50"
+            className="bg-brand-dark px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-primary disabled:opacity-50"
           >
             {saving ? "Saving..." : form.id ? "Update Announcement" : "Create Announcement"}
           </button>
           {form.id && (
             <button
               type="button"
-              onClick={() => setForm(initialForm)}
+              onClick={() => setForm(createInitialForm())}
               className="border border-neutral-300 px-4 py-2 text-sm text-neutral-600 transition hover:bg-neutral-50"
             >
               Cancel / New
@@ -272,18 +280,18 @@ export default function AdminAnnouncementsPage() {
 
       {/* Announcements List */}
       <div className="space-y-3">
-        <h2 className="text-lg font-serif font-bold text-qala-espresso">
+        <h2 className="text-lg font-serif font-bold text-brand-dark">
           All Announcements ({announcements.length})
         </h2>
 
         {loading ? (
           <p className="py-6 text-center text-sm text-neutral-500">Loading announcements...</p>
         ) : announcements.length === 0 ? (
-          <p className="border border-dashed border-qala-champagne bg-white p-8 text-center text-sm text-neutral-500">
+          <p className="border border-dashed border-brand-secondary bg-white p-8 text-center text-sm text-neutral-500">
             No announcements created yet. Use the form above to add your first announcement.
           </p>
         ) : (
-          <div className="divide-y divide-qala-champagne border border-qala-champagne bg-white shadow-sm">
+          <div className="divide-y divide-brand-secondary border border-brand-secondary bg-white shadow-sm">
             {announcements.map((item) => (
               <div
                 key={item._id}
@@ -335,7 +343,7 @@ export default function AdminAnnouncementsPage() {
                   <button
                     type="button"
                     onClick={() => handleEdit(item)}
-                    className="text-xs font-semibold uppercase tracking-wider text-qala-bronze underline-offset-4 hover:underline"
+                    className="text-xs font-semibold uppercase tracking-wider text-brand-primary underline-offset-4 hover:underline"
                   >
                     Edit
                   </button>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
+import { formatPrice } from "../../../utils/formatPrice";
 import { 
   getAdminProductsApi, 
   getAdminCollectionsApi, 
@@ -319,10 +320,10 @@ export default function AdminProductsPage() {
       ) : (
         <>
           {selectedIds.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 border border-qala-champagne bg-qala-champagne/20 p-3">
-              <span className="mr-2 text-sm font-semibold text-qala-espresso">{selectedIds.length} selected</span>
-              <button type="button" onClick={() => handleBulkAction("publish")} className="bg-qala-espresso px-3 py-2 text-xs font-semibold text-white hover:bg-qala-bronze">Mark Selected as Published</button>
-              <button type="button" onClick={() => handleBulkAction("draft")} className="border border-qala-espresso px-3 py-2 text-xs font-semibold text-qala-espresso hover:bg-qala-espresso hover:text-white">Mark Selected as Draft</button>
+            <div className="flex flex-wrap items-center gap-2 border border-brand-secondary bg-brand-secondary/20 p-3">
+              <span className="mr-2 text-sm font-semibold text-brand-dark">{selectedIds.length} selected</span>
+              <button type="button" onClick={() => handleBulkAction("publish")} className="bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-brand-primary">Mark Selected as Published</button>
+              <button type="button" onClick={() => handleBulkAction("draft")} className="border border-brand-dark px-3 py-2 text-xs font-semibold text-brand-dark hover:bg-brand-dark hover:text-white">Mark Selected as Draft</button>
               <button type="button" onClick={() => handleBulkAction("delete")} className="bg-red-700 px-3 py-2 text-xs font-semibold text-white hover:bg-red-800">Bulk Delete</button>
             </div>
           )}
@@ -357,7 +358,7 @@ export default function AdminProductsPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <p className="font-semibold text-neutral-900">Rs. {product.basePrice.toLocaleString()}</p>
+                        <p className="font-semibold text-neutral-900">{formatPrice(product.basePrice)}</p>
                         {product.discount > 0 && <p className="text-xs text-red-600 font-bold">{product.discount}% OFF</p>}
                       </td>
                       <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
@@ -369,8 +370,8 @@ export default function AdminProductsPage() {
                           const totalStock = calculateTotalStock(product.variants);
                           return (
                             <div className="mt-2 space-y-1">
-                              <span className={`inline-block px-2 py-0.5 text-[10px] font-semibold ${totalStock === 0 ? "bg-red-100 text-red-800" : totalStock <= 3 ? "bg-amber-100 text-amber-800" : "bg-qala-champagne text-qala-espresso"}`}>{totalStock === 0 ? "Out of Stock" : totalStock <= 3 ? "Low Stock" : "In Stock"}</span>
-                              {selected && <div className="flex items-center gap-1"><select value={`${selected.variantId}:${selected.sizeId}`} onChange={(e) => { const next = slots.find((slot) => `${slot.variantId}:${slot.sizeId}` === e.target.value); setInventorySelections((current) => ({ ...current, [product._id]: next })); }} className="max-w-[120px] border border-neutral-300 px-1 py-1 text-[10px]"><option value={`${selected.variantId}:${selected.sizeId}`}>{selected.label}</option>{slots.filter((slot) => `${slot.variantId}:${slot.sizeId}` !== `${selected.variantId}:${selected.sizeId}`).map((slot) => <option key={`${slot.variantId}:${slot.sizeId}`} value={`${slot.variantId}:${slot.sizeId}`}>{slot.label}</option>)}</select><input type="number" min="0" value={selected.stock} onChange={(e) => setInventorySelections((current) => ({ ...current, [product._id]: { ...selected, stock: Number(e.target.value) } }))} className="w-14 border border-neutral-300 px-1 py-1 text-[10px]" aria-label="Stock quantity" /><button type="button" onClick={() => handleStockUpdate(product, selected)} className="bg-qala-bronze px-1.5 py-1 text-[10px] text-white hover:bg-qala-espresso">Save</button></div>}
+                              <span className={`inline-block px-2 py-0.5 text-[10px] font-semibold ${totalStock === 0 ? "bg-red-100 text-red-800" : totalStock <= 3 ? "bg-amber-100 text-amber-800" : "bg-brand-secondary text-brand-dark"}`}>{totalStock === 0 ? "Out of Stock" : totalStock <= 3 ? "Low Stock" : "In Stock"}</span>
+                              {selected && <div className="flex items-center gap-1"><select value={`${selected.variantId}:${selected.sizeId}`} onChange={(e) => { const next = slots.find((slot) => `${slot.variantId}:${slot.sizeId}` === e.target.value); setInventorySelections((current) => ({ ...current, [product._id]: next })); }} className="max-w-[120px] border border-neutral-300 px-1 py-1 text-[10px]"><option value={`${selected.variantId}:${selected.sizeId}`}>{selected.label}</option>{slots.filter((slot) => `${slot.variantId}:${slot.sizeId}` !== `${selected.variantId}:${selected.sizeId}`).map((slot) => <option key={`${slot.variantId}:${slot.sizeId}`} value={`${slot.variantId}:${slot.sizeId}`}>{slot.label}</option>)}</select><input type="number" min="0" value={selected.stock} onChange={(e) => setInventorySelections((current) => ({ ...current, [product._id]: { ...selected, stock: Number(e.target.value) } }))} className="w-14 border border-neutral-300 px-1 py-1 text-[10px]" aria-label="Stock quantity" /><button type="button" onClick={() => handleStockUpdate(product, selected)} className="bg-brand-primary px-1.5 py-1 text-[10px] text-white hover:bg-brand-dark">Save</button></div>}
                             </div>
                           );
                         })()}
@@ -413,7 +414,7 @@ export default function AdminProductsPage() {
                 <img src={selectedProduct.thumbnail.url} alt="Thumbnail" className="w-32 h-44 object-cover rounded-md border border-neutral-200 shadow-sm" />
               )}
               <div className="flex-1 space-y-2">
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <span className={`px-2 py-1 text-xs rounded font-bold ${selectedProduct.published ? 'bg-green-100 text-green-800' : 'bg-neutral-200 text-neutral-700'}`}>
                     {selectedProduct.published ? "Published" : "Draft"}
                   </span>
@@ -423,9 +424,12 @@ export default function AdminProductsPage() {
                   <span className="px-2 py-1 text-xs rounded font-bold bg-neutral-100 text-neutral-700 border">
                     Collection: {selectedProduct.collectionRef?.name || "None"}
                   </span>
+                  <span className="px-2 py-1 text-xs rounded font-bold bg-neutral-100 text-neutral-700 border">
+                    Category: {selectedProduct.category?.name || "None"}
+                  </span>
                 </div>
                 
-                <p className="text-xl font-bold mt-2">Rs. {selectedProduct.basePrice.toLocaleString()}</p>
+                <p className="text-xl font-bold mt-2">{formatPrice(selectedProduct.basePrice)}</p>
                 {selectedProduct.discount > 0 && <p className="text-sm text-red-600 font-bold">Discount Applied: {selectedProduct.discount}%</p>}
                 <p className="text-neutral-600">{selectedProduct.description}</p>
                 
@@ -457,7 +461,7 @@ export default function AdminProductsPage() {
                               <p className={`font-semibold ${size.stock > 0 ? "text-green-600" : "text-red-600"}`}>
                                 Stock: {size.stock}
                               </p>
-                              {size.priceVariation > 0 && <p className="text-neutral-500 mt-1">+ Rs. {size.priceVariation.toLocaleString()}</p>}
+                              {size.priceVariation > 0 && <p className="text-neutral-500 mt-1">+ {formatPrice(size.priceVariation)}</p>}
                             </div>
                           ))}
                         </div>

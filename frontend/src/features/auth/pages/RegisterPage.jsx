@@ -2,14 +2,15 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { registerApi } from "../api/authApi";
-import { Turnstile } from '@marsidev/react-turnstile';
 import PasswordInput from "../../../components/PasswordInput";
 import SEO from "../../../components/SEO";
+import useTurnstile from "../../../hooks/useTurnstile";
+import { pageSeo } from "../../../config/seo";
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({ name: "", email: "", password: "", phone: "" });
   const [submitting, setSubmitting] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState(null);
+  const turnstile = useTurnstile();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -19,17 +20,18 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!turnstileToken) {
+    if (!turnstile.token) {
       toast.error("Please complete the security check.");
       return;
     }
     
     setSubmitting(true);
     try {
-      const response = await registerApi({ ...formData, turnstileToken });
+      const response = await registerApi({ ...formData, turnstileToken: turnstile.token });
       toast.success(response.message || "Account created. Please verify your email.");
       navigate("/login");
     } catch (error) {
+      turnstile.reset();
       toast.error(error.message || "Registration failed");
     } finally {
       setSubmitting(false);
@@ -38,7 +40,7 @@ export default function RegisterPage() {
 
   return (
     <div className="max-w-md mx-auto my-12 bg-white p-8 rounded-lg shadow-sm border border-neutral-200">
-      <SEO title="Create Account | Qala" description="Create your Qala account for a smoother shopping experience." noindex />
+      <SEO {...pageSeo.register} noindex />
       <h2 className="text-2xl font-serif font-bold text-center mb-6">Create Account</h2>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
@@ -87,11 +89,7 @@ export default function RegisterPage() {
         </div>
         
         <div className="py-2 flex justify-center">
-          <Turnstile 
-            siteKey="0x4AAAAAAEyCT9dIF1IcOxCK" 
-            onSuccess={(token) => setTurnstileToken(token)}
-            onExpire={() => setTurnstileToken(null)}
-          />
+          {turnstile.widget}
         </div>
 
         <button

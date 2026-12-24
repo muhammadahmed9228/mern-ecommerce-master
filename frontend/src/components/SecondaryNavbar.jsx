@@ -1,10 +1,14 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import useCategories from "../features/categories/hooks/useCategories";
+import useFeature from "../features/settings/hooks/useFeature";
 import { getPublicCollectionsApi } from "../features/products/api/productsApi";
 
 export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSearch }) {
   const [collections, setCollections] = useState([]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const categories = useCategories();
+  const bundlesEnabled = useFeature("bundleBuilder");
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
 
@@ -58,14 +62,14 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
   };
 
   return (
-    <div className="relative z-[70] overflow-visible border-b border-qala-champagne/60 bg-qala-cream">
+    <div className="relative z-[70] overflow-visible border-b border-brand-secondary/60 bg-brand-background">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between overflow-visible no-scrollbar">
         <div className="relative flex-shrink-0 z-[80]" ref={dropdownRef}>
           <button
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex cursor-pointer items-center gap-2 py-2 text-xs font-semibold tracking-[0.16em] text-qala-espresso hover:text-qala-bronze"
+            className="flex cursor-pointer items-center gap-2 py-2 text-xs font-semibold tracking-[0.16em] text-brand-dark hover:text-brand-primary"
           >
-            SHOP BY COLLECTION
+            {categories.length > 0 ? "SHOP" : "SHOP BY COLLECTION"}
             <svg
               className={`w-4 h-4 cursor-pointer transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
               fill="none"
@@ -82,7 +86,23 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-neutral-200 shadow-xl rounded-md overflow-visible z-[999] animate-fade-in-up">
+            <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-neutral-200 shadow-xl rounded-md max-h-[70vh] overflow-y-auto z-[999] animate-fade-in-up">
+              {categories.length > 0 && (
+                <>
+                  <p className="px-4 pb-1 pt-3 text-xs text-neutral-500">Categories</p>
+                  {categories.map((category) => (
+                    <Link
+                      key={category._id}
+                      to={`/category/${category.slug}`}
+                      onClick={() => setIsDropdownOpen(false)}
+                      className="block px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 hover:text-neutral-900"
+                    >
+                      {category.name}
+                    </Link>
+                  ))}
+                  <p className="mt-2 border-t border-neutral-200 px-4 pb-1 pt-3 text-xs text-neutral-500">Collections</p>
+                </>
+              )}
               {collections.length > 0 ? (
                 collections.map((col) => (
                   <Link
@@ -112,9 +132,14 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
 
         {/* Right Side: Quick links and mobile close button if search is open */}
         <div className="flex items-center space-x-6 ml-6 flex-shrink-0">
+          {bundlesEnabled && (
+            <Link to="/bundles" className="text-xs font-semibold uppercase tracking-wider text-neutral-500 transition hover:text-black">
+              Bundles
+            </Link>
+          )}
           <button
             onClick={() => handleSortClick("createdAt")}
-            className="cursor-pointer text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-500 transition hover:text-qala-bronze"
+            className="text-xs font-semibold cursor-pointer text-neutral-500 hover:text-black tracking-wider uppercase transition"
           >
             New Arrivals
           </button>
@@ -137,7 +162,7 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
               type="button"
               onClick={onCloseSearch}
               aria-label="Close search navbar"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-qala-espresso hover:bg-qala-champagne/40 transition cursor-pointer md:hidden"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-brand-dark hover:bg-brand-secondary/40 transition cursor-pointer md:hidden"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

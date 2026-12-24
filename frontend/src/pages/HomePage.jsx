@@ -5,8 +5,12 @@ import { getPublicHomeSectionsWithProductsApi } from "../features/admin/api/admi
 import { getPublicCollectionsApi } from "../features/products/api/productsApi";
 import HeroCarousel from "../features/homepage/components/HeroCarousel";
 import ProductCarousel from "../features/products/components/ProductCarousel";
+import LookbookSection from "../features/lookbooks/components/LookbookSection";
+import RecentlyViewed from "../features/products/components/RecentlyViewed";
 import HomePageSkeleton from "../components/HomePageSkeleton";
 import SEO from "../components/SEO";
+import { storeConfig } from "../config/storeConfig";
+import { pageSeo } from "../config/seo";
 
 export default function HomePage() {
   const [slides, setSlides] = useState([]);
@@ -93,10 +97,10 @@ export default function HomePage() {
     <section className="mx-auto max-w-7xl px-1 pt-1 md:px-4 md:pt-6">
       <div className="mb-4 flex items-end justify-between gap-3 md:mb-6">
         <div>
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-qala-bronze">
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-primary">
             Explore the edit
           </p>
-          <h2 className="text-3xl font-medium text-qala-espresso md:text-4xl">
+          <h2 className="text-3xl font-medium text-brand-dark md:text-4xl">
             Shop by Collection
           </h2>
         </div>
@@ -110,7 +114,7 @@ export default function HomePage() {
           {visibleCollections.map((col) => (
             <div
               key={col._id}
-              className="group relative h-72 min-w-[calc(50%-0.5rem)] overflow-hidden bg-qala-espresso md:h-[26rem] md:min-w-[calc(33.333%-1rem)] md:flex-1"
+              className="group relative h-72 min-w-[calc(50%-0.5rem)] overflow-hidden bg-brand-dark md:h-[26rem] md:min-w-[calc(33.333%-1rem)] md:flex-1"
             >
               {col.image?.url && (
                 <img
@@ -126,7 +130,7 @@ export default function HomePage() {
                 </h3>
                 <Link
                   to={`/collections/${col.slug}`}
-                  className="border border-white/70 px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-white transition hover:bg-white hover:text-qala-espresso md:px-6"
+                  className="border border-white/70 px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-white transition hover:bg-white hover:text-brand-dark md:px-6"
                 >
                   See More
                 </Link>
@@ -141,7 +145,7 @@ export default function HomePage() {
           }
           disabled={collectionPosition === 0}
           aria-label="Previous collection"
-          className="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-qala-bronze bg-qala-cream text-qala-bronze transition hover:bg-qala-bronze hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+          className="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-brand-primary bg-brand-background text-brand-primary transition hover:bg-brand-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
         >
           <svg
             aria-hidden="true"
@@ -167,7 +171,7 @@ export default function HomePage() {
           }
           disabled={collectionPosition >= collectionMaxPosition}
           aria-label="Next collection"
-          className="absolute right-0 top-1/2 z-10 flex h-10 w-10 translate-x-1/2 -translate-y-1/2 items-center justify-center border border-qala-bronze bg-qala-cream text-qala-bronze transition hover:bg-qala-bronze hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
+          className="absolute right-0 top-1/2 z-10 flex h-10 w-10 translate-x-1/2 -translate-y-1/2 items-center justify-center border border-brand-primary bg-brand-background text-brand-primary transition hover:bg-brand-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
         >
           <svg
             aria-hidden="true"
@@ -194,8 +198,7 @@ export default function HomePage() {
   return (
     <div className="space-y-6 pb-12 md:space-y-10 md:pb-16">
       <SEO
-        title="Qala | Timeless Eastern Wear"
-        description="Shop Qala's refined Eastern wear and thoughtfully crafted silhouettes for effortless, modern elegance."
+        {...pageSeo.home}
         canonicalPath="/"
       />
       <div>
@@ -217,13 +220,13 @@ export default function HomePage() {
 
         return (
           <Fragment key={section._id}>
-            <section className="mx-auto max-w-7xl border-t border-qala-champagne/70 px-2 py-5 md:px-4 md:py-8">
+            <section className="mx-auto max-w-7xl border-t border-brand-secondary/70 px-2 py-5 md:px-4 md:py-8">
               <div className="mb-4 flex flex-col items-start gap-3 md:mb-6 md:flex-row md:items-end md:justify-between">
                 <div className="w-full text-left">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-qala-bronze">
-                    The Qala edit
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-primary">
+                    The {storeConfig.name} edit
                   </p>
-                  <h2 className="mb-1 text-3xl font-medium text-qala-espresso md:text-4xl">
+                  <h2 className="mb-1 text-3xl font-medium text-brand-dark md:text-4xl">
                     {section.title}
                   </h2>
                   {section.subtitle && (
@@ -234,7 +237,7 @@ export default function HomePage() {
                 </div>
                 <Link
                   to={viewMorePath}
-                  className="inline-flex h-fit shrink-0 items-center justify-center self-end border border-qala-espresso px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-qala-espresso transition duration-200 hover:bg-qala-espresso hover:text-white md:self-auto md:px-7"
+                  className="inline-flex h-fit shrink-0 items-center justify-center self-end border border-brand-dark px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-dark transition duration-200 hover:bg-brand-dark hover:text-white md:self-auto md:px-7"
                 >
                   View More
                 </Link>
@@ -248,6 +251,10 @@ export default function HomePage() {
       })}
 
       {dynamicSections.length === 0 && collectionSection}
+
+      <LookbookSection className="mx-auto max-w-7xl border-t border-brand-secondary/70 px-2 pt-8 md:px-4" />
+
+      <RecentlyViewed className="mx-auto max-w-7xl border-t border-brand-secondary/70 px-2 pt-8 md:px-4" />
 
     </div>
   );

@@ -10,7 +10,7 @@ export const getAllCustomers = asyncHandler(async (req, res) => {
     // Fetch only users with the 'customer' role
     const [customers, total] = await Promise.all([
         User.find(filter)
-        .select("-password -refreshToken -refreshTokenHash -forgotPasswordToken -forgotPasswordExpiry")
+        .select("-password")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit),

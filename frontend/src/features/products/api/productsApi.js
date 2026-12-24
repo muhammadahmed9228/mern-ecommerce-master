@@ -5,6 +5,9 @@ export const getProductsApi = (params) => {
   return apiClient.get("/products", { params });
 };
 
+export const searchProductsApi = (query, limit = 6) =>
+  apiClient.get("/products/search", { params: { q: query, limit } });
+
 export const getProductByIdApi = (id) => {
   return apiClient.get(`/products/${id}`);
 };

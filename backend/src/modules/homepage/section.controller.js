@@ -2,7 +2,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
 import { HomeSection } from "./section.model.js";
-import { Product } from "../products/product.model.js";
+import { LIVE_PRODUCT, Product, PRODUCT_CARD_FIELDS } from "../products/product.model.js";
 import { getPagination } from "../../utils/pagination.js";
 import { pickAllowedFields } from "../../utils/pickAllowedFields.js";
 
@@ -35,10 +35,24 @@ export const getSections = asyncHandler(async (req, res) => {
     }, "Sections fetched"));
 });
 
-// Public homepage data loader. Dynamic sections previously caused the client
-// to make one products request per section. The facet pipeline keeps that
-// work in one database round trip while preserving each section's own
-// criteria, ordering, and twelve-item carousel limit.
+const PRODUCTS_PER_SECTION = 12;
+
+const getSectionProducts = ({ criteria, collectionRef }) => {
+    const filter = { ...LIVE_PRODUCT };
+    if (criteria === "featured") filter.isFeatured = true;
+    if (criteria === "collection" && collectionRef) filter.collectionRef = collectionRef._id;
+
+    return Product.find(filter)
+        .select(PRODUCT_CARD_FIELDS)
+        .populate("collectionRef", "name slug")
+        .sort(criteria === "bestselling" ? { soldCount: -1, createdAt: -1 } : { createdAt: -1 })
+        .limit(PRODUCTS_PER_SECTION)
+        .lean();
+};
+
+// Public homepage data loader, so the browser needs one request for all
+// sections. Each section has its own query, because every one of them can stop
+// at an index after twelve products.
 export const getSectionsWithProducts = asyncHandler(async (req, res) => {
     const sections = await HomeSection.find({ enabled: true })
         .populate("collectionRef", "name slug")
@@ -46,46 +60,9 @@ export const getSectionsWithProducts = asyncHandler(async (req, res) => {
         .limit(20)
         .lean();
 
-    if (sections.length === 0) {
-        return res.status(200).json(new ApiResponse(200, { sections: [] }, "Sections fetched"));
-    }
-
-    const facet = {};
-    sections.forEach((section, index) => {
-        const match = { published: true, isDeleted: { $ne: true } };
-        let sort = { createdAt: -1 };
-        const collectionId = section.collectionRef?._id || section.collectionRef;
-
-        if (section.criteria === "featured") {
-            match.isFeatured = true;
-        } else if (section.criteria === "bestselling") {
-            sort = { soldCount: -1, createdAt: -1 };
-        } else if (section.criteria === "collection" && collectionId) {
-            match.collectionRef = collectionId;
-        }
-
-        facet[`section_${index}`] = [
-            { $match: match },
-            { $sort: sort },
-            { $limit: 12 },
-            {
-                $lookup: {
-                    from: "collections",
-                    localField: "collectionRef",
-                    foreignField: "_id",
-                    as: "collectionRef"
-                }
-            },
-            { $unwind: { path: "$collectionRef", preserveNullAndEmptyArrays: true } }
-        ];
-    });
-
-    const [productsBySection] = await Product.aggregate([{ $facet: facet }]);
-    const populatedSections = sections.map((section, index) => ({
-        ...section,
-        products: productsBySection[`section_${index}`] || []
-    }));
-
+    const populatedSections = await Promise.all(
+        sections.map(async (section) => ({ ...section, products: await getSectionProducts(section) }))
+    );
     return res.status(200).json(new ApiResponse(200, { sections: populatedSections }, "Sections fetched"));
 });
 

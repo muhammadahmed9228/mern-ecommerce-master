@@ -21,5 +21,10 @@ export const getShippingOptions = () => ([
     })()
 ]);
 
+// The threshold is compared with the subtotal before any discounts, which is
+// what the cart shows. A threshold of 0 means free delivery is off.
+export const qualifiesForFreeShipping = (subtotal, threshold) =>
+    threshold > 0 && subtotal >= threshold;
+
 export const getShippingOption = (code = "flat_rate") =>
     getShippingOptions().find((option) => option.code === code);

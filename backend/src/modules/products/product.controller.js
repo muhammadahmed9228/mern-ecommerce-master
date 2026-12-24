@@ -2,11 +2,29 @@ import mongoose from "mongoose";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { ApiError } from "../../utils/ApiError.js";
 import { ApiResponse } from "../../utils/ApiResponse.js";
-import { Product } from "./product.model.js";
+import { LIVE_PRODUCT, NOT_DELETED, Product, PRODUCT_CARD_FIELDS } from "./product.model.js";
 import { getPagination } from "../../utils/pagination.js";
+import { getStoreCode } from "../../config/store.config.js";
+import { buildNameFilter, normalizeSearchQuery, toSearchResult } from "./product.search.js";
 import { pickAllowedFields } from "../../utils/pickAllowedFields.js";
+import { isObjectIdString } from "../../utils/validate.js";
+import { Category } from "../categories/category.model.js";
+import { resolveCategoryIds } from "../categories/category.service.js";
+import { notifyBackInStock } from "../stockAlerts/stockAlert.service.js";
 
-const BRAND_SKU_ABBR = "Q";
+// Checks a product payload's category and returns its name for the SKU. The
+// admin form sends "" for "none", which has to be stored as null.
+const checkCategory = async (body) => {
+    if (body.collectionRef === "") body.collectionRef = null;
+    if (body.category === undefined) return "";
+    if (!body.category) {
+        body.category = null;
+        return "";
+    }
+    const category = isObjectIdString(body.category) && await Category.findById(body.category).select("name").lean();
+    if (!category) throw new ApiError(400, "The selected category does not exist");
+    return category.name;
+};
 
 // Helper: Cleans text and extracts 3 uppercase characters
 const generateAbbreviation = (text, length = 3) => {
@@ -60,11 +78,13 @@ export const checkSlugAvailability = asyncHandler(async (req, res) => {
 });
 
 export const createProduct = asyncHandler(async (req, res) => {
-    const { name, slug, description, basePrice, thumbnail, variants, collectionRef, category } = req.body;
+    const { name, slug, description, basePrice, thumbnail, variants, collectionRef } = req.body;
 
     if (!name || !slug || !description || basePrice === undefined || !thumbnail) {
         throw new ApiError(400, "Required fields are missing");
     }
+
+    const categoryName = await checkCategory(req.body);
 
    // --- NEW: Smart Slug Collision Handling ---
     let baseSlug = slug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
@@ -86,7 +106,7 @@ export const createProduct = asyncHandler(async (req, res) => {
 
     // NEW: Smart SKU Generation & Pre-database Image validation
     if (variants && Array.isArray(variants)) {
-        const brandAbbr = BRAND_SKU_ABBR;
+        const brandAbbr = getStoreCode();
         let collectionAbbr = "GEN"; // Default fallback
         
         // Fetch collection name for abbreviation if it exists
@@ -96,7 +116,7 @@ export const createProduct = asyncHandler(async (req, res) => {
             if (col) collectionAbbr = generateAbbreviation(col.name, 3);
         }
         
-        const categoryAbbr = generateAbbreviation(category, 3);
+        const categoryAbbr = generateAbbreviation(categoryName, 3);
         const baseDetails = { brandAbbr, collectionAbbr, categoryAbbr };
         const localSkus = new Set(); // Tracks SKUs in this specific request
         const existingSkus = new Set(await Product.distinct("variants.sizes.sku"));
@@ -128,13 +148,26 @@ export const createProduct = asyncHandler(async (req, res) => {
 });
 
 export const getAllProducts = asyncHandler(async (req, res) => {
-    const { search, collection, featured, published, stock, sort, dateRange, dateFrom, dateTo } = req.query;
+    const { search, ids, collection, category, featured, published, stock, sort, dateRange, dateFrom, dateTo } = req.query;
     const { page, limit, skip } = getPagination(req.query, { defaultLimit: 10 });
     const isAdmin = req.user && req.user.role === "admin";
     
-    const baseQuery = isAdmin ? { isDeleted: { $ne: true } } : { published: true, isDeleted: { $ne: true } };
+    const baseQuery = isAdmin ? { isDeleted: NOT_DELETED } : { ...LIVE_PRODUCT };
 
-    if (search) baseQuery.name = { $regex: search, $options: "i" };
+    Object.assign(baseQuery, buildNameFilter(search));
+
+    // Category slug or id, including its subcategories
+    if (category === "unassigned") baseQuery.category = null;
+    else if (category) baseQuery.category = { $in: await resolveCategoryIds(category) };
+
+    // Comma-separated ids, used to show a guest's wishlist
+    if (typeof ids === "string") {
+        baseQuery._id = {
+            $in: ids.split(",").slice(0, 100)
+                .filter((id) => mongoose.isObjectIdOrHexString(id))
+                .map((id) => new mongoose.Types.ObjectId(id))
+        };
+    }
     
     if (isAdmin) {
         if (published === 'true') baseQuery.published = true;
@@ -180,8 +213,8 @@ export const getAllProducts = asyncHandler(async (req, res) => {
         if (rangeEnd) baseQuery.createdAt.$lt = rangeEnd;
     }
 
-    // NEW: Calculate product counts by collection using Aggregation
-    const collectionCountsAgg = await Product.aggregate([
+    // Product counts by collection, shown in the admin panel only
+    const collectionCountsAgg = !isAdmin ? [] : await Product.aggregate([
         { $match: baseQuery },
         { $group: { _id: "$collectionRef", count: { $sum: 1 } } }
     ]);
@@ -208,8 +241,13 @@ export const getAllProducts = asyncHandler(async (req, res) => {
     else if (sort === "bestselling") sortOptions = { soldCount: -1 };
     else if (sort === "featured") sortOptions = { isFeatured: -1, createdAt: -1 };
 
+    // Shoppers get what a product card shows. The build asks for everything, to
+    // write the product pages for search engines.
+    const fields = isAdmin || req.query.fields === "full" ? "" : PRODUCT_CARD_FIELDS;
     const products = await Product.find(query)
+        .select(fields)
         .populate("collectionRef", "name slug")
+        .populate("category", "name slug")
         .sort(sortOptions)
         .skip(skip)
         .limit(limit);
@@ -219,17 +257,44 @@ export const getAllProducts = asyncHandler(async (req, res) => {
     return res.status(200).json(new ApiResponse(200, {
         products,
         total,
-        collectionCounts, // <-- Sending the calculated counts to the frontend
+        ...(isAdmin && { collectionCounts }),
         page,
         pages: Math.ceil(total / limit)
     }, "Products fetched successfully"));
 });
 
-export const getProductById = asyncHandler(async (req, res) => {
-    const { id } = req.params;
-    
+// Lightweight results for the predictive search dropdown
+export const searchProducts = asyncHandler(async (req, res) => {
+    const query = normalizeSearchQuery(req.query.q);
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 6, 1), 12);
+    const nameFilter = buildNameFilter(query);
+    const { category } = req.query; // Slug or id; on its own it returns that category's bestsellers
+
+    const products = nameFilter || category
+        ? await Product.find({
+            published: true,
+            isDeleted: { $ne: true },
+            ...nameFilter,
+            ...(category && { category: { $in: await resolveCategoryIds(category) } })
+        })
+            .select("name slug basePrice discount thumbnail collectionRef category")
+            .populate("collectionRef", "name slug")
+            .populate("category", "name slug")
+            .sort({ soldCount: -1, createdAt: -1 })
+            .limit(limit)
+            .lean()
+        : [];
+
+    return res.status(200).json(
+        new ApiResponse(200, { query, products: products.map(toSearchResult) }, "Search results fetched successfully")
+    );
+});
+
+const createGetProduct = (visibility) => asyncHandler(async (req, res) => {
     // We populate the collection details for the frontend
-    const product = await Product.findOne({ _id: id, isDeleted: { $ne: true } }).populate("collectionRef", "name slug");
+    const product = await Product.findOne({ _id: req.params.id, isDeleted: { $ne: true }, ...visibility })
+        .populate("collectionRef", "name slug")
+        .populate("category", "name slug isActive");
 
     if (!product) {
         throw new ApiError(404, "Product not found");
@@ -238,12 +303,49 @@ export const getProductById = asyncHandler(async (req, res) => {
     return res.status(200).json(new ApiResponse(200, product, "Product fetched successfully"));
 });
 
+export const getProductById = createGetProduct({ published: true });
+export const getAdminProductById = createGetProduct({}); // Drafts too
+
+const listSizes = (variants) => variants.flatMap((variant) =>
+    (variant.sizes || []).map((size) => ({ ...size, label: `${variant.colorName} / ${size.size}` })));
+
+// Orders change stock while the edit form is open, so a size keeps its current
+// stock unless the admin typed a new number. The form sends the number it loaded
+// as `expectedStock`; if that is outdated, the admin has to look again.
+const mergeStock = (variants, savedVariants) => {
+    const savedSizes = listSizes(savedVariants);
+    const conflicts = [];
+
+    const merged = variants.map((variant) => ({
+        ...variant,
+        sizes: (variant.sizes || []).map(({ expectedStock, ...size }) => {
+            const saved = savedSizes.find((option) => (size._id ? String(option._id) === String(size._id) : option.sku === size.sku));
+            if (!saved) return size; // A new size
+            const isEdited = Number.isInteger(expectedStock) && size.stock !== expectedStock;
+            if (!isEdited) return { ...size, stock: saved.stock };
+            if (saved.stock !== expectedStock) conflicts.push(saved);
+            return size;
+        })
+    }));
+
+    if (conflicts.length) {
+        const list = conflicts.map(({ label, stock }) => `${label} is now ${stock}`).join(", ");
+        throw new ApiError(
+            409,
+            `Stock changed while you were editing: ${list}. Check the numbers and save again.`,
+            conflicts.map(({ _id, stock }) => ({ sizeId: _id, stock }))
+        );
+    }
+    return merged;
+};
+
 export const updateProductById = asyncHandler(async (req, res) => {
-    const { variants, collectionRef, category } = req.body;
+    const { variants, collectionRef } = req.body;
+    const categoryName = await checkCategory(req.body);
 
     // NEW: Smart SKU Generation & Pre-database Image validation
     if (variants && Array.isArray(variants)) {
-        const brandAbbr = BRAND_SKU_ABBR;
+        const brandAbbr = getStoreCode();
         let collectionAbbr = "GEN"; 
         
         if (collectionRef) {
@@ -252,7 +354,7 @@ export const updateProductById = asyncHandler(async (req, res) => {
             if (col) collectionAbbr = generateAbbreviation(col.name, 3);
         }
         
-        const categoryAbbr = generateAbbreviation(category, 3);
+        const categoryAbbr = generateAbbreviation(categoryName, 3);
         const baseDetails = { brandAbbr, collectionAbbr, categoryAbbr };
         const localSkus = new Set();
         const existingSkus = new Set(await Product.distinct("variants.sizes.sku"));
@@ -283,6 +385,7 @@ export const updateProductById = asyncHandler(async (req, res) => {
         "basePrice",
         "discount",
         "collectionRef",
+        "category",
         "published",
         "isFeatured",
         "thumbnail",
@@ -291,13 +394,16 @@ export const updateProductById = asyncHandler(async (req, res) => {
         "variants"
     ]);
 
-    const product = await Product.findByIdAndUpdate(
-        req.params.id,
-        { $set: updates },
-        { new: true, runValidators: true }
-    );
-    
-    if (!product) throw new ApiError(404, "Product not found");
+    let product;
+    // Runs again if an order changes the product at the same moment
+    await mongoose.connection.transaction(async (session) => {
+        const saved = await Product.findById(req.params.id).session(session).lean();
+        if (!saved) throw new ApiError(404, "Product not found");
+
+        const changes = Array.isArray(variants) ? { ...updates, variants: mergeStock(variants, saved.variants || []) } : updates;
+        product = await Product.findByIdAndUpdate(saved._id, { $set: changes }, { new: true, runValidators: true, session });
+    });
+    notifyBackInStock(product._id); // Not awaited: emails are sent in the background
     
     return res.status(200).json(new ApiResponse(200, product, "Product updated successfully"));
 });
@@ -327,6 +433,7 @@ export const updateProductStock = asyncHandler(async (req, res) => {
 
     size.stock = parsedStock;
     await product.save();
+    notifyBackInStock(product._id);
     return res.status(200).json(new ApiResponse(200, product, "Stock updated successfully"));
 });
 
@@ -343,6 +450,7 @@ export const toggleProductStatus = asyncHandler(async (req, res) => {
     if (!product) throw new ApiError(404, "Product not found");
     product.published = !product.published;
     await product.save();
+    notifyBackInStock(product._id);
     return res.status(200).json(new ApiResponse(200, product, "Publish status updated successfully"));
 });
 
@@ -359,5 +467,6 @@ export const bulkUpdateProducts = asyncHandler(async (req, res) => {
             ? { $set: { published: false } }
             : { $set: { isDeleted: true } };
     await Product.updateMany({ _id: { $in: ids }, isDeleted: { $ne: true } }, update);
+    if (action === "publish") notifyBackInStock(ids);
     return res.status(200).json(new ApiResponse(200, {}, "Bulk product action completed successfully"));
 });

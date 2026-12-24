@@ -4,14 +4,15 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { loginApi, logoutApi } from "../api/authApi";
 import { setCredentials } from "../authSlice";
-import { Turnstile } from '@marsidev/react-turnstile';
 import PasswordInput from "../../../components/PasswordInput";
 import SEO from "../../../components/SEO";
+import { storeConfig } from "../../../config/storeConfig";
+import useTurnstile from "../../../hooks/useTurnstile";
 
 export default function AdminLoginPage() {
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [submitting, setSubmitting] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState(null);
+  const turnstile = useTurnstile();
   const { user, isAuthenticated } = useSelector((state) => state.auth);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -30,7 +31,7 @@ export default function AdminLoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!turnstileToken) {
+    if (!turnstile.token) {
       toast.error("Please complete the security check.");
       return;
     }
@@ -38,10 +39,11 @@ export default function AdminLoginPage() {
     setSubmitting(true);
 
     try {
-      const response = await loginApi({ ...formData, turnstileToken });
+      const response = await loginApi({ ...formData, turnstileToken: turnstile.token });
       const loggedInUser = response.data.user;
 
       if (loggedInUser?.role !== "admin") {
+        turnstile.reset();
         await logoutApi();
         toast.error("This login is for administrators only.");
         return;
@@ -51,6 +53,7 @@ export default function AdminLoginPage() {
       toast.success("Successfully logged in!");
       navigate("/admin");
     } catch (error) {
+      turnstile.reset();
       toast.error(error.message || "Failed to log in");
     } finally {
       setSubmitting(false);
@@ -58,14 +61,14 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-qala-cream px-4 py-10">
-      <SEO title="Admin Login | Qala" description="Secure Qala administration login." noindex />
-      <div className="w-full max-w-md border border-qala-champagne bg-white p-8 shadow-sm">
+    <div className="flex min-h-screen items-center justify-center bg-brand-background px-4 py-10">
+      <SEO title={`Admin Login | ${storeConfig.name}`} description={`Secure ${storeConfig.name} administration login.`} noindex />
+      <div className="w-full max-w-md border border-brand-secondary bg-white p-8 shadow-sm">
         <div className="mb-8 text-center">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-qala-bronze">
-            Qala
+          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-brand-primary">
+            {storeConfig.name}
           </p>
-          <h1 className="text-2xl font-serif font-bold text-qala-espresso">Admin Login</h1>
+          <h1 className="text-2xl font-serif font-bold text-brand-dark">Admin Login</h1>
           <p className="text-sm text-neutral-500 mt-2">
             Sign in to access the admin panel.
           </p>
@@ -105,11 +108,7 @@ export default function AdminLoginPage() {
           </div>
           
           <div className="py-2 flex justify-center">
-            <Turnstile 
-              siteKey="0x4AAAAAAEyCT9dIF1IcOxCK" 
-              onSuccess={(token) => setTurnstileToken(token)}
-              onExpire={() => setTurnstileToken(null)}
-            />
+            {turnstile.widget}
           </div>
 
           <button

@@ -1,3 +1,5 @@
+import { toMeasurementList } from "../../cart/measurements";
+import { getBankDiscount, getStockWarning } from "../orderDetails";
 import { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import {
@@ -5,8 +7,11 @@ import {
   updateOrderStatusApi,
   getAdminCollectionsApi,
   deleteOrderApi,
+  exportOrdersApi,
   updateOrderFulfillmentApi,
 } from "../api/adminApi";
+import { formatPrice } from "../../../utils/formatPrice";
+import useFeature from "../../settings/hooks/useFeature";
 import Modal from "../components/Modal";
 import Pagination from "../components/Pagination";
 import ActionIcon from "../components/ActionIcon";
@@ -17,6 +22,8 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [fulfillmentSaving, setFulfillmentSaving] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const exportEnabled = useFeature("courierExport");
+  const [exporting, setExporting] = useState(false);
 
   // NEW: Pagination & Sorting State
   const [page, setPage] = useState(1);
@@ -46,20 +53,19 @@ const [search, setSearch] = useState("");
     fetchOrders();
   }, [page, limit, sort, status, search, collection, dateRange, dateFrom, dateTo]);
 
- // Updated fetchOrders to pass search and capture counts:
+  // Shared by the list and the export, so the file holds the orders on screen
+  const getFilterParams = () => ({
+    ...(status && { status }),
+    ...(search && { search }),
+    ...(dateRange && { dateRange }),
+    ...(dateRange === "custom" && dateFrom && { dateFrom }),
+    ...(dateRange === "custom" && dateTo && { dateTo }),
+  });
+
   const fetchOrders = async () => {
     setLoading(true);
     try {
-      const params = { page, limit, sort };
-      if (status) params.status = status;
-      if (search) params.search = search; // Pass search
-      if (dateRange) params.dateRange = dateRange;
-      if (dateRange === "custom") {
-        if (dateFrom) params.dateFrom = dateFrom;
-        if (dateTo) params.dateTo = dateTo;
-      }
-
-      const response = await getAdminOrdersApi(params);
+      const response = await getAdminOrdersApi({ page, limit, sort, ...getFilterParams() });
       setOrders(response.data.orders || response.data);
       setTotalPages(response.data.pages || 1);
       if (response.data.statusCounts) setStatusCounts(response.data.statusCounts); // Save counts
@@ -67,6 +73,24 @@ const [search, setSearch] = useState("");
       toast.error("Failed to load orders");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const csv = await exportOrdersApi(getFilterParams());
+      // Browsers drop the byte order mark Excel needs to read names correctly
+      const url = URL.createObjectURL(new Blob(["\uFEFF", csv.replace(/^\uFEFF/, "")], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `orders-${status ? `${status.toLowerCase().replaceAll(" ", "-")}-` : ""}${new Date().toLocaleDateString("en-CA")}.csv`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast.error(error.message || "Failed to export orders");
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -99,8 +123,10 @@ const [search, setSearch] = useState("");
     }
 
     try {
-      await updateOrderStatusApi(orderId, newStatus);
+      const { data } = await updateOrderStatusApi(orderId, newStatus);
       toast.success("Order status updated!");
+      const stockWarning = getStockWarning(data);
+      if (stockWarning) toast.warn(stockWarning, { autoClose: false });
       fetchOrders(); // Refresh to reflect changes
     } catch (error) {
       toast.error(error.message || "Failed to update status");
@@ -111,7 +137,7 @@ const [search, setSearch] = useState("");
   const handleDelete = async (id) => {
     if (
       !window.confirm(
-        "Are you sure you want to delete this order? This is temporary/permanent.",
+        "Delete this cancelled order for good? Its record can't be brought back.",
       )
     )
       return;
@@ -120,7 +146,7 @@ const [search, setSearch] = useState("");
       toast.success("Order deleted successfully");
       fetchOrders(); // Refresh the list
     } catch (error) {
-      toast.error("Failed to delete order");
+      toast.error(error.message || "Failed to delete order");
     }
   };
 
@@ -152,12 +178,26 @@ const [search, setSearch] = useState("");
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-serif font-bold">Manage Orders</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-serif font-bold">Manage Orders</h1>
+        {exportEnabled && (
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting || orders.length === 0}
+            title="Downloads the orders that match the filters below"
+            className="inline-flex cursor-pointer items-center gap-2 bg-brand-dark px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-brand-dark"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M4 19h16" /></svg>
+            {exporting ? "Exporting..." : "Export CSV"}
+          </button>
+        )}
+      </div>
 
       {/* NEW: Quick Filter Pills with Counts */}
       {Object.keys(statusCounts).length > 0 && (
         <div className="flex flex-wrap gap-2 pb-2">
-          {["Total", "Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"].map((stat) => (
+          {["Total", "Pending", "Confirmed", "Processing", "Shipped", "Out for Delivery", "Delivered", "Cancelled"].map((stat) => (
             <button
               key={stat}
               onClick={() => { setStatus(stat === "Total" ? "" : stat); setPage(1); }}
@@ -303,12 +343,12 @@ const [search, setSearch] = useState("");
                     </td>
                     <td className="px-6 py-4">
                       <div className="font-semibold text-neutral-900">
-                        Rs. {order.pricing?.total?.toLocaleString() ?? 0}
+                        {formatPrice(order.pricing?.total)}
                       </div>
                       <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
                         {order.paymentMethod === "BANK_TRANSFER" ? (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                            Bank (-Rs. 100)
+                            Bank{getBankDiscount(order) > 0 && ` (-${formatPrice(getBankDiscount(order))})`}
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium">
@@ -338,14 +378,15 @@ const [search, setSearch] = useState("");
                         <option value="Confirmed">Confirmed</option>
                         <option value="Processing">Processing</option>
                         <option value="Shipped">Shipped</option>
+                        <option value="Out for Delivery">Out for Delivery</option>
                         <option value="Delivered">Delivered</option>
                         <option value="Cancelled">Cancelled</option>
                       </select>
                     </td>
                     <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={() => handleDelete(order._id)} className="text-red-600 hover:underline text-xs text-left">
+                      {order.status === "Cancelled" && <button onClick={() => handleDelete(order._id)} className="text-red-600 hover:underline text-xs text-left">
                         <ActionIcon type="delete" label="Delete Order" />
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}
@@ -389,7 +430,7 @@ const [search, setSearch] = useState("");
                 </p>
                 <p className="mt-2 text-neutral-600">
                   Method: {selectedOrder.shippingMethod?.name || "Standard Delivery"}
-                  {selectedOrder.pricing?.shippingCost != null && ` — Rs. ${selectedOrder.pricing.shippingCost.toLocaleString()}`}
+                  {selectedOrder.pricing?.shippingCost != null && ` — ${formatPrice(selectedOrder.pricing.shippingCost)}`}
                 </p>
                 {selectedOrder.shippingMethod?.minDays != null && (
                   <p className="text-xs text-neutral-500">
@@ -471,7 +512,7 @@ const [search, setSearch] = useState("");
                 type="button"
                 onClick={handleFulfillmentSave}
                 disabled={fulfillmentSaving}
-                className="mt-3 rounded bg-qala-espresso px-4 py-2 text-sm font-semibold text-white hover:bg-qala-bronze disabled:opacity-50"
+                className="mt-3 rounded bg-brand-dark px-4 py-2 text-sm font-semibold text-white hover:bg-brand-primary disabled:opacity-50"
               >
                 {fulfillmentSaving ? "Saving..." : "Save Fulfillment"}
               </button>
@@ -496,6 +537,8 @@ const [search, setSearch] = useState("");
                         {item.color} / Size: <span className={item.size === "CUSTOM" ? "font-bold text-indigo-600" : ""}>{item.size}</span> / SKU: {item.sku}
                       </p>
 
+                      {item.bundle?.title && <p className="mt-0.5 text-xs text-brand-primary">Part of bundle: {item.bundle.title}</p>}
+
                       {/* NEW: Custom Measurements Display */}
                       {item.size === "CUSTOM" && item.customMeasurements && (
                         <div className="mt-2 p-2 bg-indigo-50 border border-indigo-100 rounded-md inline-block">
@@ -503,9 +546,9 @@ const [search, setSearch] = useState("");
                             Custom Measurements (inches)
                           </p>
                           <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-indigo-900">
-                            {Object.entries(item.customMeasurements).map(([key, val]) => (
-                              <span key={key} className="font-medium whitespace-nowrap">
-                                {key}: <span className="font-bold">{val}</span>"
+                            {toMeasurementList(item.customMeasurements).map(({ name, value }) => (
+                              <span key={name} className="font-medium whitespace-nowrap">
+                                {name}: <span className="font-bold">{value}</span>"
                               </span>
                             ))}
                           </div>
@@ -516,7 +559,7 @@ const [search, setSearch] = useState("");
                     <div className="text-right pt-1">
                       <p className="text-xs">Qty: {item.quantity}</p>
                       <p className="font-bold mt-1">
-                        Rs. {(item.unitPrice * item.quantity).toLocaleString()}
+                        {item.isGift ? "Free gift" : formatPrice(item.unitPrice * item.quantity)}
                       </p>
                     </div>
                   </div>
@@ -526,11 +569,12 @@ const [search, setSearch] = useState("");
 
             {(() => {
               const isBankTransfer = selectedOrder.paymentMethod === "BANK_TRANSFER";
-              const bankDiscount = isBankTransfer ? 100 : 0;
+              const bankDiscount = getBankDiscount(selectedOrder);
+              const bundleDiscount = selectedOrder.pricing?.bundleDiscount || 0;
               const couponDiscount = selectedOrder.coupon?.discountAmount != null
                 ? selectedOrder.coupon.discountAmount
                 : selectedOrder.coupon?.code
-                ? Math.max(0, (selectedOrder.pricing?.discount || 0) - bankDiscount)
+                ? Math.max(0, (selectedOrder.pricing?.discount || 0) - bankDiscount - bundleDiscount)
                 : 0;
 
               return (
@@ -542,9 +586,9 @@ const [search, setSearch] = useState("");
                         <span className="font-semibold text-white text-sm">
                           {isBankTransfer ? "Bank Transfer" : selectedOrder.paymentMethod || "COD"}
                         </span>
-                        {isBankTransfer && (
+                        {bankDiscount > 0 && (
                           <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium">
-                            -Rs. 100 (Bank Discount)
+                            -{formatPrice(bankDiscount)} (Bank Discount)
                           </span>
                         )}
                         <span className="px-2 py-0.5 rounded bg-neutral-800 text-neutral-300 border border-neutral-700">
@@ -563,7 +607,7 @@ const [search, setSearch] = useState("");
                             {selectedOrder.coupon.discountType === "percentage"
                               ? `(${selectedOrder.coupon.discountValue}% off)`
                               : selectedOrder.coupon.discountValue
-                              ? `(Rs. ${selectedOrder.coupon.discountValue} off)`
+                              ? `(${formatPrice(selectedOrder.coupon.discountValue)} off)`
                               : ""}
                           </span>
                         </div>
@@ -576,31 +620,38 @@ const [search, setSearch] = useState("");
                   <div className="space-y-2 text-sm max-w-xs ml-auto">
                     <div className="flex justify-between text-neutral-300">
                       <span>Subtotal:</span>
-                      <span className="font-medium">Rs. {selectedOrder.pricing?.subtotal?.toLocaleString() ?? 0}</span>
+                      <span className="font-medium">{formatPrice(selectedOrder.pricing?.subtotal)}</span>
                     </div>
+
+                    {bundleDiscount > 0 && (
+                      <div className="flex justify-between text-emerald-400">
+                        <span>Bundle savings:</span>
+                        <span className="font-medium">-{formatPrice(bundleDiscount)}</span>
+                      </div>
+                    )}
 
                     {selectedOrder.coupon?.code && (
                       <div className="flex justify-between text-emerald-400">
                         <span>Coupon ({selectedOrder.coupon.code}):</span>
-                        <span className="font-medium">-Rs. {couponDiscount.toLocaleString()}</span>
+                        <span className="font-medium">-{formatPrice(couponDiscount)}</span>
                       </div>
                     )}
 
-                    {isBankTransfer && (
+                    {bankDiscount > 0 && (
                       <div className="flex justify-between text-blue-300">
                         <span>Bank Transfer Discount:</span>
-                        <span className="font-medium">-Rs. 100</span>
+                        <span className="font-medium">-{formatPrice(bankDiscount)}</span>
                       </div>
                     )}
 
                     <div className="flex justify-between text-neutral-300">
                       <span>Shipping Fee:</span>
-                      <span className="font-medium">Rs. {selectedOrder.pricing?.shippingCost?.toLocaleString() ?? 0}</span>
+                      <span className="font-medium">{formatPrice(selectedOrder.pricing?.shippingCost)}</span>
                     </div>
 
                     <div className="border-t border-neutral-700 pt-2 mt-2 flex justify-between items-baseline font-bold text-white">
                       <span className="text-base">Resultant Total:</span>
-                      <span className="text-xl text-white">Rs. {selectedOrder.pricing?.total?.toLocaleString() ?? 0}</span>
+                      <span className="text-xl text-white">{formatPrice(selectedOrder.pricing?.total)}</span>
                     </div>
                   </div>
                 </div>

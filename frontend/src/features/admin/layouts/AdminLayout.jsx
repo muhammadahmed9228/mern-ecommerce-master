@@ -5,8 +5,10 @@ import { toast } from "react-toastify";
 import SearchBar from "../../../components/SearchBar";
 import { logoutApi } from "../../auth/api/authApi";
 import { logoutSuccess } from "../../auth/authSlice";
-import logoImg from "../../../assets/logo.jpeg";
+import logoImg from "../../../assets/logo.png";
 import SEO from "../../../components/SEO";
+import useFeature from "../../settings/hooks/useFeature";
+import { storeConfig } from "../../../config/storeConfig";
 
 export default function AdminLayout() {
   const { user } = useSelector((state) => state.auth);
@@ -28,6 +30,13 @@ export default function AdminLayout() {
     }
   };
 
+  const couponsEnabled = useFeature("coupons");
+  const announcementsEnabled = useFeature("announcements");
+  const lookbooksEnabled = useFeature("shoppableLookbook");
+  const bundlesEnabled = useFeature("bundleBuilder");
+  const reviewsEnabled = useFeature("photoReviews");
+  const analyticsEnabled = useFeature("advancedAnalytics");
+
   const navItems = [
     {
       name: "Dashboard",
@@ -42,11 +51,30 @@ export default function AdminLayout() {
       ),
     },
     {
+      name: "Analytics",
+      path: "/admin/analytics",
+      enabled: analyticsEnabled,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="M4 4v16h16M8 15l4-5 3 3 5-7" />
+        </svg>
+      ),
+    },
+    {
       name: "Products",
       path: "/admin/products",
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
           <path d="m20 7-8-4-8 4m16 0-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+      ),
+    },
+    {
+      name: "Categories",
+      path: "/admin/categories",
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="M12 4v5M5 20v-5h14v5M12 9v6M9 4h6" />
         </svg>
       ),
     },
@@ -106,6 +134,7 @@ export default function AdminLayout() {
     {
       name: "Announcements",
       path: "/admin/announcements",
+      enabled: announcementsEnabled,
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
           <path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6l-5 4H4a1 1 0 0 0-1 1Z" />
@@ -116,10 +145,53 @@ export default function AdminLayout() {
     {
       name: "Coupons",
       path: "/admin/coupons",
+      enabled: couponsEnabled,
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
           <path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z" />
           <circle cx="7" cy="7" r="1" />
+        </svg>
+      ),
+    },
+    {
+      name: "Bundles",
+      path: "/admin/bundles",
+      enabled: bundlesEnabled,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="M4 9h16v11H4V9Zm-1-4h18v4H3V5Zm9 0v15" />
+        </svg>
+      ),
+    },
+    {
+      name: "Reviews",
+      path: "/admin/reviews",
+      enabled: reviewsEnabled,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z" />
+        </svg>
+      ),
+    },
+    {
+      name: "Lookbooks",
+      path: "/admin/lookbooks",
+      enabled: lookbooksEnabled,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="1" />
+          <path d="M15.5 8.5a3 3 0 0 0-6 0c0 2.2 3 5 3 5s3-2.8 3-5ZM12.5 8.5h.01M7 17h10" />
+        </svg>
+      ),
+    },
+    {
+      name: "Settings",
+      path: "/admin/settings",
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+          <circle cx="15" cy="7" r="2" />
+          <circle cx="9" cy="17" r="2" />
         </svg>
       ),
     },
@@ -132,28 +204,28 @@ export default function AdminLayout() {
         </svg>
       ),
     },
-  ];
+  ].filter((item) => item.enabled !== false);
 
   return (
-    <div className="flex min-h-screen flex-col bg-qala-cream md:flex-row">
-      <SEO title="Admin Control | Qala" description="Qala administration panel." noindex />
+    <div className="flex min-h-screen flex-col bg-brand-background md:flex-row">
+      <SEO title={`Admin Control | ${storeConfig.name}`} description={`${storeConfig.name} administration panel.`} noindex />
       {/* Sidebar */}
       {isMobileMenuOpen && (
         <button
           type="button"
           aria-label="Close menu"
           onClick={() => setIsMobileMenuOpen(false)}
-          className="fixed inset-0 z-40 bg-qala-espresso/60 md:hidden"
+          className="fixed inset-0 z-40 bg-brand-dark/60 md:hidden"
         />
       )}
 
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-qala-espresso text-white shadow-2xl transition-transform duration-300 ${isDesktopSidebarOpen ? "md:static md:z-auto md:flex md:w-64 md:max-w-none md:translate-x-0 md:shadow-none" : "md:hidden"} ${isMobileMenuOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="border-b border-qala-bronze/40 p-6">
+      <aside className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-brand-dark text-white transition-transform duration-300 ${isDesktopSidebarOpen ? "md:static md:z-auto md:flex md:w-64 md:max-w-none md:translate-x-0 md:shadow-none" : "md:hidden"} ${isMobileMenuOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"}`}>
+        <div className="border-b border-brand-primary/40 p-6">
           <div className="flex items-center gap-3">
-            <img src={logoImg} alt="Qala Logo" className="h-10 w-10 object-contain" />
-            <h2 className="text-lg font-bold uppercase tracking-wider text-qala-champagne">Admin Panel</h2>
+            <img src={logoImg} alt={`${storeConfig.name} logo`} className="h-10 w-10 object-contain" />
+            <h2 className="text-lg font-bold uppercase tracking-wider text-brand-secondary">Admin Panel</h2>
           </div>
-          <p className="mt-1 text-sm text-qala-champagne/70">
+          <p className="mt-1 text-sm text-brand-secondary/70">
             Hello, {user?.name.split(" ")[0]}
           </p>
         </div>
@@ -162,7 +234,7 @@ export default function AdminLayout() {
           {navItems.map((item) => {
             const isActive =
               location.pathname === item.path ||
-              (item.path !== "/admin" &&
+              (!["/", "/admin"].includes(item.path) &&
                 location.pathname.startsWith(item.path));
             return (
               <Link
@@ -171,8 +243,8 @@ export default function AdminLayout() {
                 onClick={() => setIsMobileMenuOpen(false)}
                 className={`flex items-center gap-3 px-4 py-2.5 rounded-md transition text-sm font-medium ${
                   isActive
-                    ? "bg-qala-bronze text-white"
-                    : "text-qala-champagne/75 hover:bg-white/10 hover:text-white"
+                    ? "bg-brand-primary text-white"
+                    : "text-brand-secondary/75 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 {item.icon}
@@ -186,7 +258,7 @@ export default function AdminLayout() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col">
         {/* Top Header */}
-        <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 border-b border-qala-champagne bg-qala-cream px-4 py-3 sm:px-6 md:px-8">
+        <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 border-b border-brand-secondary bg-brand-background px-4 py-3 sm:px-6 md:px-8">
           <button
             type="button"
             aria-label="Open admin menu"
@@ -217,8 +289,8 @@ export default function AdminLayout() {
           </button>
 
           <Link to="/admin" className="flex min-w-0 items-center gap-2 md:pointer-events-none md:no-underline">
-            <img src={logoImg} alt="Qala Logo" className="h-9 w-9 object-contain md:hidden" />
-            <h2 className="truncate text-base font-serif font-bold text-qala-espresso sm:text-xl">
+            <img src={logoImg} alt={`${storeConfig.name} logo`} className="h-9 w-9 object-contain md:hidden" />
+            <h2 className="truncate text-base font-serif font-bold text-brand-dark sm:text-xl">
             Admin Control
             </h2>
           </Link>
@@ -248,7 +320,7 @@ export default function AdminLayout() {
             </button>
             <button
               onClick={handleLogout}
-              className="text-sm font-medium text-qala-bronze transition hover:text-qala-espresso"
+              className="text-sm font-medium text-brand-primary transition hover:text-brand-dark"
             >
               Logout
             </button>
@@ -256,7 +328,7 @@ export default function AdminLayout() {
         </header>
 
         {isMobileSearchOpen && (
-          <div className="border-b border-qala-champagne bg-qala-cream px-4 py-3 lg:hidden sm:px-6">
+          <div className="border-b border-brand-secondary bg-brand-background px-4 py-3 lg:hidden sm:px-6">
             <SearchBar isAdmin={true} />
           </div>
         )}

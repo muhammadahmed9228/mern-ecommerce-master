@@ -1,238 +1,284 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { getProductsApi, getPublicCollectionsApi } from "../features/products/api/productsApi";
-import { getAdminProductsApi, getAdminCollectionsApi } from "../features/admin/api/adminApi";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { storeConfig } from "../config/storeConfig";
+import { getAdminCollectionsApi, getAdminProductsApi } from "../features/admin/api/adminApi";
+import { getPublicCollectionsApi, searchProductsApi } from "../features/products/api/productsApi";
+import useCurrency from "../features/currency/hooks/useCurrency";
+import { trackSearch } from "../utils/analytics";
+import { formatPrice as formatBasePrice } from "../utils/formatPrice";
+
+const DEBOUNCE_MS = 300;
+const MAX_TRENDING = 5;
+
+const findProducts = async (isAdmin, query) => {
+  if (!isAdmin) return (await searchProductsApi(query)).data.products;
+
+  // Admins also need drafts, which the public search leaves out
+  const { data } = await getAdminProductsApi({ search: query, limit: 6 });
+  return (data.products || data || []).map((product) => ({
+    _id: product._id,
+    title: product.name,
+    price: product.basePrice * (1 - (product.discount || 0) / 100),
+    compareAtPrice: product.discount > 0 ? product.basePrice : null,
+    discount: product.discount || 0,
+    thumbnail: product.thumbnail?.url,
+    collection: product.collectionRef,
+  }));
+};
+
+function ResultsSkeleton() {
+  return (
+    <div role="status" aria-label="Searching" className="animate-pulse space-y-4 p-4">
+      {[0, 1, 2].map((row) => (
+        <div key={row} className="flex items-center gap-4">
+          <div className="h-16 w-12 bg-brand-secondary/40" />
+          <div className="flex-1 space-y-2">
+            <div className="h-3 w-3/5 bg-brand-secondary/40" />
+            <div className="h-3 w-1/4 bg-brand-secondary/40" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ProductResult({ product, to, formatPrice, onClick }) {
+  return (
+    <Link to={to} onClick={onClick} className="flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-brand-secondary/25 focus-visible:bg-brand-secondary/25 focus-visible:outline-none">
+      {product.thumbnail ? (
+        <img src={product.thumbnail} alt="" className="h-16 w-12 shrink-0 bg-brand-secondary/30 object-cover" />
+      ) : (
+        <div className="h-16 w-12 shrink-0 bg-brand-secondary/30" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-brand-dark">{product.title}</p>
+        {product.collection?.name && <p className="truncate text-xs text-neutral-500">{product.collection.name}</p>}
+        <p className="mt-0.5 flex items-baseline gap-2 text-sm tabular-nums">
+          <span className="text-brand-dark">{formatPrice(product.price)}</span>
+          {product.compareAtPrice && <s className="text-xs text-neutral-500">{formatPrice(product.compareAtPrice)}</s>}
+        </p>
+      </div>
+      {product.compareAtPrice && (
+        <span className="shrink-0 bg-brand-dark px-2 py-1 text-[11px] font-semibold tabular-nums text-white">
+          -{product.discount}%
+        </span>
+      )}
+    </Link>
+  );
+}
 
 export default function SearchBar({ isAdmin = false, onClose }) {
+  const { formatPrice } = useCurrency();
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState({ products: [], collections: [] });
   const [isOpen, setIsOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  // `query` records what the results are for, so stale ones count as loading
+  const [results, setResults] = useState({ query: "", products: [], failed: false });
+  const [collections, setCollections] = useState([]);
   const navigate = useNavigate();
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
+  const collectionsRequested = useRef(false);
 
-  // Close the dropdown if the user clicks anywhere outside of it
+  const term = query.trim();
+  const isLoading = term !== "" && results.query !== term;
+
   useEffect(() => {
-    function handleClickOutside(event) {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    const handlePointerDown = (event) => {
+      if (!wrapperRef.current?.contains(event.target)) setIsOpen(false);
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, []);
 
-  // Debounced Search Logic
   useEffect(() => {
+    if (!term) return undefined;
+
+    let active = true; // Ignores responses that arrive after the text changed
     const timer = setTimeout(async () => {
-      if (!query.trim()) {
-        setResults({ products: [], collections: [] });
-        setIsOpen(false);
-        return;
-      }
-
-      setLoading(true);
-      setIsOpen(true);
-      
       try {
-        // Use different APIs based on if this is mounted in the Admin Panel or Public Site.
-        // These are independent lookups, so keep them parallel to avoid adding
-        // the collection request behind the product request latency.
-        const [pRes, cRes] = isAdmin
-          ? await Promise.all([
-              getAdminProductsApi({ search: query, limit: 5 }),
-              getAdminCollectionsApi({ limit: 100 }),
-            ])
-          : await Promise.all([
-              getProductsApi({ search: query, limit: 5 }),
-              getPublicCollectionsApi({ limit: 100 }),
-            ]);
-
-        const productsData = pRes.data.products || pRes.data || [];
-        const collectionsData = cRes.data.collections || cRes.data || [];
-
-        // Filter collections locally since there are usually few of them
-        const matchedCollections = collectionsData.filter(c => 
-          c.name.toLowerCase().includes(query.toLowerCase())
-        ).slice(0, 3); // Max 3 collections in dropdown
-
-        setResults({ products: productsData, collections: matchedCollections });
+        const products = await findProducts(isAdmin, term);
+        if (active) setResults({ query: term, products, failed: false });
       } catch {
-        console.error("Search failed");
-      } finally {
-        setLoading(false);
+        if (active) setResults({ query: term, products: [], failed: true });
       }
-    }, 300); // Wait 300ms after user stops typing to fetch
+    }, DEBOUNCE_MS);
 
-    return () => clearTimeout(timer);
-  }, [query, isAdmin]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [term, isAdmin]);
 
-  const handleClearQuery = () => {
-    setQuery("");
-    setResults({ products: [], collections: [] });
+  const handleFocus = () => {
+    setIsOpen(true);
+    if (collectionsRequested.current) return;
+    collectionsRequested.current = true;
+    (isAdmin ? getAdminCollectionsApi({ limit: 100 }) : getPublicCollectionsApi())
+      .then(({ data }) => setCollections(data.collections || data || []))
+      .catch(() => {
+        collectionsRequested.current = false;
+      });
+  };
+
+  // Runs when a search is submitted or one of its results is opened
+  const finish = () => {
+    if (term && !isAdmin) trackSearch(term);
     setIsOpen(false);
-    if (inputRef.current) {
-      inputRef.current.focus();
-    }
-  };
-
-  const handleProductClick = (id) => {
-    setIsOpen(false);
     setQuery("");
-    if (onClose) onClose();
-    if (isAdmin) navigate(`/admin/products/${id}/edit`);
-    else navigate(`/products/${id}`);
+    onClose?.();
   };
 
-  const handleCollectionClick = (slug) => {
+  const handleKeyDown = (event) => {
+    if (event.key !== "Escape") return;
     setIsOpen(false);
-    setQuery("");
-    if (onClose) onClose();
-    if (isAdmin) navigate(`/admin/collections`); // Admins manage all collections centrally
-    else navigate(`/collections/${slug}`);
+    inputRef.current?.blur();
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (query.trim()) {
-      setIsOpen(false);
-      if (onClose) onClose();
-      if (isAdmin) navigate(`/admin/products?search=${encodeURIComponent(query)}`);
-      else navigate(`/products?search=${encodeURIComponent(query)}`);
-      setQuery("");
-    }
+  const handleBlur = (event) => {
+    // Tabbing out closes it; clicks are handled by the pointerdown listener
+    if (event.relatedTarget && !wrapperRef.current.contains(event.relatedTarget)) setIsOpen(false);
   };
+
+  const resultsPath = (text) =>
+    `${isAdmin ? "/admin/products" : "/products"}?search=${encodeURIComponent(text)}`;
+  const collectionPath = (collection) =>
+    isAdmin ? "/admin/collections" : `/collections/${collection.slug}`;
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (!term) return;
+    navigate(resultsPath(term));
+    finish();
+  };
+
+  const matchedCollections = term
+    ? collections.filter(({ name }) => name.toLowerCase().includes(term.toLowerCase())).slice(0, 3)
+    : [];
+
+  // Terms from storeConfig, or the store's leading collections if none are set
+  const trending = isAdmin
+    ? []
+    : storeConfig.trendingSearches.length
+      ? storeConfig.trendingSearches.map((label) => ({ label, to: resultsPath(label) }))
+      : collections.map((collection) => ({ label: collection.name, to: collectionPath(collection) }));
+
+  const showResults = isOpen && term !== "";
+  const showTrending = isOpen && term === "" && trending.length > 0;
+  const isEmpty = !isLoading && results.products.length === 0 && matchedCollections.length === 0;
 
   return (
-    <div ref={wrapperRef} className="relative flex-1 max-w-md w-full z-[120]">
-      <form onSubmit={handleSubmit} className="flex w-full items-center shadow-sm">
+    <div ref={wrapperRef} onKeyDown={handleKeyDown} onBlur={handleBlur} className="relative z-[120] w-full max-w-md flex-1">
+      <form onSubmit={handleSubmit} role="search" className="flex w-full items-center">
         <div className="relative flex-1">
           <input
             ref={inputRef}
-            type="text" 
+            type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setIsOpen(true);
+            }}
+            onFocus={handleFocus}
             placeholder={isAdmin ? "Admin search (Products, Collections)..." : "Search products, collections..."}
-            className={`w-full rounded-l-md border border-qala-champagne bg-white/90 pl-4 ${
-              query ? "pr-10" : "pr-4"
-            } py-2 text-sm text-qala-ink placeholder:text-neutral-400 focus:border-qala-bronze focus:outline-none`}
+            aria-label={isAdmin ? "Search products and collections" : "Search the store"}
+            className={`w-full rounded-l-md border border-brand-secondary bg-white/90 pl-4 ${query ? "pr-10" : "pr-4"} py-2 text-sm text-brand-text placeholder:text-neutral-500 focus:border-brand-primary focus:outline-none`}
             autoComplete="off"
           />
-
-          {/* "X" clear button at the very right side of the search input */}
-          {query.trim() !== "" && (
+          {query !== "" && (
             <button
               type="button"
-              onClick={handleClearQuery}
+              onClick={() => {
+                setQuery("");
+                inputRef.current?.focus();
+              }}
               aria-label="Clear search text"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded-full text-neutral-400 hover:text-qala-espresso hover:bg-neutral-100 transition-colors cursor-pointer"
+              className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center text-neutral-500 transition-colors hover:text-brand-dark"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-3.5 w-3.5"
-              >
-                <path d="M18 6L6 18M6 6l12 12" />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-4 w-4" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
               </svg>
             </button>
           )}
         </div>
 
-        <button
-          type="submit"
-          className="cursor-pointer shrink-0 rounded-r-md bg-qala-bronze px-4 py-2 text-sm text-white transition hover:bg-qala-espresso"
-        >
+        <button type="submit" className="shrink-0 cursor-pointer rounded-r-md bg-brand-primary px-4 py-2 text-sm text-white transition-colors hover:bg-brand-dark">
           Search
         </button>
 
-        {/* Mobile close button if onClose provided */}
         {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close search bar"
-            className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-qala-champagne bg-white text-qala-espresso hover:bg-qala-champagne/30 transition cursor-pointer md:hidden"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-            >
-              <path d="M18 6L6 18M6 6l12 12" />
+          <button type="button" onClick={onClose} aria-label="Close search bar" className="ml-2 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-md border border-brand-secondary bg-white text-brand-dark transition-colors hover:bg-brand-secondary/30 md:hidden">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         )}
       </form>
 
-      {/* Live Results Dropdown */}
-      {isOpen && query.trim() !== "" && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-neutral-200 rounded-md shadow-xl overflow-hidden max-h-[70vh] overflow-y-auto z-[130]">
-          {loading ? (
-            <div className="p-4 text-center text-sm text-neutral-500 animate-pulse">Searching...</div>
-          ) : results.products.length === 0 && results.collections.length === 0 ? (
-            <div className="p-4 text-center text-sm text-neutral-500">No results found for "{query}"</div>
-          ) : (
-            <div className="py-2">
-              
-              {/* Collections Results */}
-              {results.collections.length > 0 && (
-                <div className="mb-2">
-                  <h4 className="px-4 py-1 text-xs font-bold text-neutral-400 uppercase tracking-wider bg-neutral-50">Collections</h4>
-                  {results.collections.map(col => (
-                    <button 
-                      key={col._id} 
-                      onClick={() => handleCollectionClick(col.slug)}
-                      className="w-full text-left px-4 py-2 text-sm hover:bg-neutral-100 flex items-center transition"
-                    >
-                      <span className="font-medium text-indigo-700">{col.name}</span>
-                    </button>
+      {(showResults || showTrending) && (
+        <div className="absolute inset-x-0 top-full z-[130] mt-2 max-h-[70vh] overflow-y-auto border border-brand-secondary bg-white shadow-lg">
+          {showTrending && (
+            <div className="p-4">
+              <p className="mb-3 text-sm text-neutral-600">Trending searches</p>
+              <ul className="flex flex-wrap gap-2">
+                {trending.slice(0, MAX_TRENDING).map(({ label, to }) => (
+                  <li key={label}>
+                    <Link to={to} onClick={finish} className="block border border-brand-secondary px-3 py-1.5 text-sm text-brand-dark transition-colors hover:border-brand-dark">
+                      {label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {showResults && (
+            <>
+              {matchedCollections.length > 0 && (
+                <ul className="border-b border-brand-secondary/60 py-2">
+                  {matchedCollections.map((collection) => (
+                    <li key={collection._id}>
+                      <Link to={collectionPath(collection)} onClick={finish} className="flex items-baseline justify-between gap-4 px-4 py-2 text-sm text-brand-dark transition-colors hover:bg-brand-secondary/25">
+                        <span className="truncate font-medium">{collection.name}</span>
+                        <span className="shrink-0 text-xs text-neutral-500">Collection</span>
+                      </Link>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
 
-              {/* Products Results */}
-              {results.products.length > 0 && (
-                <div>
-                  <h4 className="px-4 py-1 text-xs font-bold text-neutral-400 uppercase tracking-wider bg-neutral-50 border-t">Products</h4>
-                  {results.products.map(prod => (
-                    <button 
-                      key={prod._id} 
-                      onClick={() => handleProductClick(prod._id)}
-                      className="w-full text-left px-4 py-2 hover:bg-neutral-100 flex items-center gap-3 transition"
-                    >
-                      {prod.thumbnail?.url ? (
-                        <img src={prod.thumbnail.url} alt={prod.name} className="w-10 h-12 object-cover rounded border" />
-                      ) : (
-                        <div className="w-10 h-12 bg-neutral-200 rounded border"></div>
-                      )}
-                      <div>
-                        <p className="text-sm font-medium text-neutral-900 line-clamp-1">{prod.name}</p>
-                        <p className="text-xs text-neutral-500">Rs. {prod.basePrice.toLocaleString()}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+              {isLoading && results.products.length === 0 ? (
+                <ResultsSkeleton />
+              ) : (
+                results.products.length > 0 && (
+                  <ul className={`py-2 transition-opacity ${isLoading ? "opacity-50" : ""}`}>
+                    {results.products.map((product) => (
+                      <li key={product._id}>
+                        <ProductResult
+                          product={product}
+                          formatPrice={isAdmin ? formatBasePrice : formatPrice}
+                          to={isAdmin ? `/admin/products/${product._id}/edit` : `/products/${product._id}`}
+                          onClick={finish}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )
               )}
-              
-              {/* View All Button */}
-              <button 
-                onClick={handleSubmit}
-                className="w-full text-center px-4 py-3 mt-2 border-t text-sm font-medium text-neutral-600 hover:text-neutral-900 hover:bg-neutral-50 bg-neutral-50/50"
-              >
-                View all results for "{query}" &rarr;
-              </button>
-            </div>
+
+              {isEmpty && (
+                <p className="px-4 py-6 text-sm text-neutral-600">
+                  {results.failed
+                    ? "Search isn't available right now. Please try again."
+                    : `Nothing matches "${term}". Check the spelling or try a broader word.`}
+                </p>
+              )}
+
+              {!isLoading && results.products.length > 0 && (
+                <Link to={resultsPath(term)} onClick={finish} className="block border-t border-brand-secondary/60 px-4 py-3 text-sm font-medium text-brand-dark transition-colors hover:bg-brand-secondary/25">
+                  View all results for "{term}"
+                </Link>
+              )}
+            </>
           )}
         </div>
       )}

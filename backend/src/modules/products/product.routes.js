@@ -2,7 +2,9 @@ import { Router } from "express";
 import {
     createProduct,
     getAllProducts,
+    searchProducts,
     getProductById,
+    getAdminProductById,
     updateProductById,
     deleteProductById,
     checkSlugAvailability,
@@ -17,12 +19,14 @@ const router = Router();
 
 // Public routes
 router.route("/").get(optionalAuth, getAllProducts);
+router.route("/search").get(searchProducts);
 router.route("/check-slug").get(checkSlugAvailability);
 router.route("/:id").get(getProductById);
 
 // Admin only routes
 router.use(verifyJWT, authorizeAdmin);
 router.route("/").post(createProduct);
+router.route("/admin/:id").get(getAdminProductById);
 router.route("/bulk-action").post(bulkUpdateProducts);
 router.route("/:id/stock").patch(updateProductStock);
 router.route("/:id/toggle-featured").patch(toggleProductFeatured);

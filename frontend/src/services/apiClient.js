@@ -1,6 +1,7 @@
 import axios from "axios";
 import { store } from "../app/store";
 import { logoutSuccess } from "../features/auth/authSlice";
+import { createCsrfTokenStore, isCsrfError } from "./csrfToken";
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
@@ -11,27 +12,12 @@ const apiClient = axios.create({
 });
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "");
-let csrfToken = null;
-let csrfTokenPromise = null;
 let refreshPromise = null;
 
-const ensureCsrfToken = () => {
-  if (csrfToken) return Promise.resolve(csrfToken);
-
-  if (!csrfTokenPromise) {
-    csrfTokenPromise = axios
-      .get(`${apiBaseUrl}/auth/csrf-token`, { withCredentials: true })
-      .then((response) => {
-        csrfToken = response.data?.data?.csrfToken;
-        return csrfToken;
-      })
-      .finally(() => {
-        csrfTokenPromise = null;
-      });
-  }
-
-  return csrfTokenPromise;
-};
+const csrf = createCsrfTokenStore(async () => {
+  const response = await axios.get(`${apiBaseUrl}/auth/csrf-token`, { withCredentials: true });
+  return response.data?.data?.csrfToken;
+});
 
 const shouldSkipRefresh = (url = "") => [
   "/auth/login",
@@ -60,7 +46,7 @@ apiClient.interceptors.request.use(async (config) => {
   const isCsrfEndpoint = config.url?.includes("/auth/csrf-token");
 
   if (!isSafeMethod && !isCsrfEndpoint && !config.skipCsrf) {
-    const token = await ensureCsrfToken();
+    const token = await csrf.get();
     if (token) {
       config.headers["X-CSRF-Token"] = token;
     }
@@ -75,6 +61,13 @@ apiClient.interceptors.response.use(
   (response) => response.data,
   async (error) => {
     const originalRequest = error.config;
+
+    if (isCsrfError(error) && originalRequest && !originalRequest._csrfRetry) {
+      originalRequest._csrfRetry = true;
+      csrf.discard(originalRequest.headers["X-CSRF-Token"]);
+      return apiClient(originalRequest);
+    }
+
     const canRefresh =
       error.response?.status === 401 &&
       originalRequest &&

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+process.env.PUBLIC_SITE_URL = "https://shop.example.com/";
+
 import { buildSitemapXml, escapeXml } from "../src/modules/seo/seo.controller.js";
 
 test("SEO XML values are escaped", () => {
@@ -13,8 +15,8 @@ test("sitemap contains public static, collection, and product URLs", () => {
     });
 
     assert.match(sitemap, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
-    assert.match(sitemap, /https:\/\/qalaofficial\.com\/<\/loc>/);
-    assert.match(sitemap, /https:\/\/qalaofficial\.com\/products\/product-1<\/loc>/);
-    assert.match(sitemap, /https:\/\/qalaofficial\.com\/collections\/ready%20%26%20wear<\/loc>/);
+    assert.match(sitemap, /https:\/\/shop\.example\.com\/<\/loc>/);
+    assert.match(sitemap, /https:\/\/shop\.example\.com\/products\/product-1<\/loc>/);
+    assert.match(sitemap, /https:\/\/shop\.example\.com\/collections\/ready%20%26%20wear<\/loc>/);
     assert.match(sitemap, /<lastmod>2026-11-18T00:00:00\.000Z<\/lastmod>/);
 });

@@ -7,6 +7,7 @@ import mongoSanitize from "express-mongo-sanitize";
 import { globalLimiter } from "./middleware/rateLimiter.middleware.js"; 
 import { errorHandler } from "./middleware/error.middleware.js";
 import { verifyCsrfToken } from "./middleware/csrf.middleware.js";
+import { ApiError } from "./utils/ApiError.js";
 import { ApiResponse } from "./utils/ApiResponse.js";
 
 const app = express();
@@ -41,13 +42,18 @@ app.use(cors({
         } else if (allowedOrigins.includes(origin)) {
             callback(null, true);
         } else {
-            callback(new Error('Not allowed by CORS'));
+            callback(new ApiError(403, "Not allowed by CORS"));
         }
     },
     credentials: true
 }));
 
-app.use(express.json({ limit: "16kb" }));
+// Orders and products can be long: many lines, measurements and photos
+const LARGE_BODY_PATHS = ["/api/v1/orders", "/api/v1/abandoned-carts", "/api/v1/products"];
+const parseJson = express.json({ limit: "16kb" });
+const parseLargeJson = express.json({ limit: "256kb" });
+app.use((req, res, next) =>
+    (LARGE_BODY_PATHS.some((path) => req.path.startsWith(path)) ? parseLargeJson : parseJson)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
 app.use(cookieParser());
 // All state-changing API requests must include the CSRF token paired with
@@ -90,6 +96,14 @@ import homeRouter from "./modules/homepage/hero.routes.js";
 import sectionRouter from "./modules/homepage/section.routes.js";
 import announcementRouter from "./modules/announcements/announcement.routes.js";
 import couponRouter from "./modules/coupons/coupon.routes.js";
+import wishlistRouter from "./modules/wishlist/wishlist.routes.js";
+import lookbookRouter from "./modules/lookbooks/lookbook.routes.js";
+import categoryRouter from "./modules/categories/category.routes.js";
+import bundleRouter from "./modules/bundles/bundle.routes.js";
+import reviewRouter from "./modules/reviews/review.routes.js";
+import stockAlertRouter from "./modules/stockAlerts/stockAlert.routes.js";
+import abandonedCartRouter from "./modules/abandonedCarts/abandonedCart.routes.js";
+import settingsRouter from "./modules/settings/settings.routes.js";
 import seoRouter from "./modules/seo/seo.routes.js";
 
 // Routes Declaration
@@ -104,6 +118,14 @@ app.use(`${API_PREFIX}/home`, homeRouter);
 app.use(`${API_PREFIX}/home-sections`, sectionRouter);
 app.use(`${API_PREFIX}/announcements`, announcementRouter);
 app.use(`${API_PREFIX}/coupons`, couponRouter);
+app.use(`${API_PREFIX}/settings`, settingsRouter);
+app.use(`${API_PREFIX}/wishlist`, wishlistRouter);
+app.use(`${API_PREFIX}/lookbooks`, lookbookRouter);
+app.use(`${API_PREFIX}/categories`, categoryRouter);
+app.use(`${API_PREFIX}/bundles`, bundleRouter);
+app.use(`${API_PREFIX}/reviews`, reviewRouter);
+app.use(`${API_PREFIX}/stock-alerts`, stockAlertRouter);
+app.use(`${API_PREFIX}/abandoned-carts`, abandonedCartRouter);
 
 // Global Error Handler
 app.use(errorHandler);

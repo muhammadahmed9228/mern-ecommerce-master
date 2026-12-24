@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
+import { storeConfig } from "../../../config/storeConfig";
+import { formatPrice } from "../../../utils/formatPrice";
 import {
   createCouponApi,
   deleteCouponApi,
@@ -7,6 +9,8 @@ import {
   toggleCouponStatusApi,
   updateCouponApi,
 } from "../api/adminApi";
+
+const { currencySymbol } = storeConfig.market;
 
 const emptyForm = {
   code: "",
@@ -161,10 +165,10 @@ export default function AdminCouponsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-qala-bronze">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-brand-primary">
           Promotions & Discounts
         </p>
-        <h1 className="mt-2 text-3xl font-serif font-bold text-qala-espresso">Coupons</h1>
+        <h1 className="mt-2 text-3xl font-serif font-bold text-brand-dark">Coupons</h1>
         <p className="mt-2 text-sm text-neutral-600">
           Create and manage discount codes. Discounts are securely validated and recalculated on the server during checkout.
         </p>
@@ -173,9 +177,9 @@ export default function AdminCouponsPage() {
       {/* Form Card */}
       <form
         onSubmit={handleSubmit}
-        className="space-y-4 rounded border border-qala-champagne bg-white p-5 shadow-sm"
+        className="space-y-4 rounded border border-brand-secondary bg-white p-5 shadow-sm"
       >
-        <h2 className="text-base font-serif font-bold text-qala-espresso">
+        <h2 className="text-base font-serif font-bold text-brand-dark">
           {editingId ? "Edit Coupon" : "Create New Coupon"}
         </h2>
 
@@ -186,11 +190,11 @@ export default function AdminCouponsPage() {
             </label>
             <input
               required
-              placeholder="e.g. QALA10"
+              placeholder="e.g. SAVE10"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })}
               maxLength={32}
-              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm uppercase focus:border-qala-bronze focus:outline-none"
+              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm uppercase focus:border-brand-primary focus:outline-none"
             />
           </div>
 
@@ -201,16 +205,16 @@ export default function AdminCouponsPage() {
             <select
               value={form.discountType}
               onChange={(e) => setForm({ ...form, discountType: e.target.value })}
-              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
+              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
             >
               <option value="percentage">Percentage (%)</option>
-              <option value="fixed">Fixed Amount (Rs.)</option>
+              <option value="fixed">Fixed Amount ({currencySymbol})</option>
             </select>
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium text-neutral-700">
-              Discount Value {form.discountType === "percentage" ? "(%)" : "(Rs.)"}{" "}
+              Discount Value {form.discountType === "percentage" ? "(%)" : `(${currencySymbol})`}{" "}
               <span className="text-red-500">*</span>
             </label>
             <input
@@ -222,7 +226,7 @@ export default function AdminCouponsPage() {
               placeholder={form.discountType === "percentage" ? "10" : "500"}
               value={form.discountValue}
               onChange={(e) => setForm({ ...form, discountValue: e.target.value })}
-              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
+              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
             />
           </div>
 
@@ -235,13 +239,13 @@ export default function AdminCouponsPage() {
               type="date"
               value={form.expiryDate}
               onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
-              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
+              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium text-neutral-700">
-              Minimum Order Amount (Rs.)
+              Minimum Order Amount ({currencySymbol})
             </label>
             <input
               type="number"
@@ -250,13 +254,13 @@ export default function AdminCouponsPage() {
               placeholder="0 (No minimum)"
               value={form.minimumOrderAmount}
               onChange={(e) => setForm({ ...form, minimumOrderAmount: e.target.value })}
-              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
+              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
             />
           </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium text-neutral-700">
-              Maximum Order Amount (Rs.)
+              Maximum Order Amount ({currencySymbol})
             </label>
             <input
               type="number"
@@ -265,7 +269,7 @@ export default function AdminCouponsPage() {
               placeholder="No maximum"
               value={form.maximumOrderAmount}
               onChange={(e) => setForm({ ...form, maximumOrderAmount: e.target.value })}
-              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-qala-bronze focus:outline-none"
+              className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:border-brand-primary focus:outline-none"
             />
           </div>
 
@@ -275,7 +279,7 @@ export default function AdminCouponsPage() {
                 type="checkbox"
                 checked={form.isActive}
                 onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                className="h-4 w-4 rounded border-neutral-300 accent-qala-espresso"
+                className="h-4 w-4 rounded border-neutral-300 accent-brand-dark"
               />
               Active status
             </label>
@@ -286,7 +290,7 @@ export default function AdminCouponsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="bg-qala-espresso px-5 py-2 text-sm font-semibold text-white transition hover:bg-qala-bronze disabled:opacity-50"
+            className="bg-brand-dark px-5 py-2 text-sm font-semibold text-white transition hover:bg-brand-primary disabled:opacity-50"
           >
             {saving ? "Saving..." : editingId ? "Update Coupon" : "Create Coupon"}
           </button>
@@ -307,20 +311,20 @@ export default function AdminCouponsPage() {
 
       {/* Coupons Table */}
       <div className="space-y-3">
-        <h2 className="text-lg font-serif font-bold text-qala-espresso">
+        <h2 className="text-lg font-serif font-bold text-brand-dark">
           Existing Coupons ({coupons.length})
         </h2>
 
         {loading ? (
           <p className="py-6 text-center text-sm text-neutral-500">Loading coupons...</p>
         ) : coupons.length === 0 ? (
-          <p className="border border-dashed border-qala-champagne bg-white p-8 text-center text-sm text-neutral-500">
+          <p className="border border-dashed border-brand-secondary bg-white p-8 text-center text-sm text-neutral-500">
             No coupons created yet. Use the form above to add your first promotion code.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded border border-qala-champagne bg-white shadow-sm">
+          <div className="overflow-x-auto rounded border border-brand-secondary bg-white shadow-sm">
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="border-b border-qala-champagne bg-qala-champagne/20 text-xs font-semibold uppercase tracking-wider text-neutral-700">
+              <thead className="border-b border-brand-secondary bg-brand-secondary/20 text-xs font-semibold uppercase tracking-wider text-neutral-700">
                 <tr>
                   <th className="p-3">Code</th>
                   <th className="p-3">Discount</th>
@@ -331,29 +335,29 @@ export default function AdminCouponsPage() {
                   <th className="p-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-qala-champagne">
+              <tbody className="divide-y divide-brand-secondary">
                 {coupons.map((coupon) => {
                   const expired = isExpired(coupon.expiryDate);
                   return (
-                    <tr key={coupon._id} className="transition hover:bg-qala-cream/30">
+                    <tr key={coupon._id} className="transition hover:bg-brand-background/30">
                       <td className="p-3">
-                        <span className="font-mono font-bold tracking-wider text-qala-espresso">
+                        <span className="font-mono font-bold tracking-wider text-brand-dark">
                           {coupon.code}
                         </span>
                       </td>
                       <td className="p-3 font-medium">
                         {coupon.discountType === "percentage"
                           ? `${coupon.discountValue}% OFF`
-                          : `Rs. ${coupon.discountValue.toLocaleString()} OFF`}
+                          : `${formatPrice(coupon.discountValue)} OFF`}
                       </td>
                       <td className="p-3 text-neutral-600">
                         {coupon.minimumOrderAmount > 0
-                          ? `Rs. ${coupon.minimumOrderAmount.toLocaleString()}`
+                          ? formatPrice(coupon.minimumOrderAmount)
                           : "None"}
                       </td>
                       <td className="p-3 text-neutral-600">
                         {coupon.maximumOrderAmount != null
-                          ? `Rs. ${coupon.maximumOrderAmount.toLocaleString()}`
+                          ? formatPrice(coupon.maximumOrderAmount)
                           : "None"}
                       </td>
                       <td className="p-3 text-neutral-600">
@@ -386,7 +390,7 @@ export default function AdminCouponsPage() {
                           <button
                             type="button"
                             onClick={() => editCoupon(coupon)}
-                            className="text-xs font-semibold uppercase tracking-wider text-qala-bronze underline-offset-4 hover:underline"
+                            className="text-xs font-semibold uppercase tracking-wider text-brand-primary underline-offset-4 hover:underline"
                           >
                             Edit
                           </button>
