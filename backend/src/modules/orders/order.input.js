@@ -41,7 +41,7 @@ const parseItems = (items) => {
 export const parseOrderInput = (body) => {
     const {
         items, customerInfo, shippingInfo, billingInfo, shippingMethod, couponCode, expectedTotal, idempotencyKey,
-        termsAccepted, paymentMethod
+        termsAccepted, paymentMethod, whatsappOptIn
     } = body || {};
 
     const parsed = {
@@ -58,6 +58,7 @@ export const parseOrderInput = (body) => {
         billingInfo: parseAddress(billingInfo, "Billing"),
         shippingCode: shippingMethod?.code || shippingMethod || "flat_rate",
         paymentMethod: paymentMethod || "COD",
+        whatsappOptIn: whatsappOptIn === true, // Consent is never assumed
         couponCode: couponCode || null,
         idempotencyKey: idempotencyKey || null,
         expectedTotal: expectedTotal ?? null // Left out by clients that don't show a total

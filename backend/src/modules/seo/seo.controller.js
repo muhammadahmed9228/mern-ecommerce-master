@@ -2,6 +2,7 @@ import { asyncHandler } from "../../utils/asyncHandler.js";
 import { Collection } from "../collections/collection.model.js";
 import { getActiveCategories } from "../categories/category.service.js";
 import { Product } from "../products/product.model.js";
+import { getPublishedSlugs } from "../blog/services/blog.service.js";
 import { isFeatureEnabled } from "../settings/settings.service.js";
 import { getPublicSiteUrl } from "../../config/store.config.js";
 
@@ -28,14 +29,17 @@ const makeUrlEntry = (path, lastmod) => {
     return `<url><loc>${escapeXml(`${getPublicSiteUrl()}${path}`)}</loc>${lastmodTag}</url>`;
 };
 
-// The bundle page only exists while that feature is on
-export const buildSitemapXml = ({ products = [], collections = [], categories = [], hasBundles = false } = {}) => {
-    const staticEntries = [...STATIC_PUBLIC_PATHS, ...(hasBundles ? ["/bundles"] : [])].map((path) => makeUrlEntry(path));
+// The bundle page only exists while that feature is on, and the journal while
+// it has published articles.
+export const buildSitemapXml = ({ products = [], collections = [], categories = [], posts = [], hasBundles = false } = {}) => {
+    const optionalPaths = [...(hasBundles ? ["/bundles"] : []), ...(posts.length ? ["/journal"] : [])];
+    const staticEntries = [...STATIC_PUBLIC_PATHS, ...optionalPaths].map((path) => makeUrlEntry(path));
     const collectionEntries = collections
         .filter((collection) => collection?.slug)
         .map((collection) => makeUrlEntry(`/collections/${encodeURIComponent(collection.slug)}`, collection.updatedAt));
     const categoryEntries = categories
         .map((category) => makeUrlEntry(`/category/${encodeURIComponent(category.slug)}`, category.updatedAt));
+    const postEntries = posts.map((post) => makeUrlEntry(`/journal/${encodeURIComponent(post.slug)}`, post.updatedAt));
     const productEntries = products
         .filter((product) => product?._id)
         .map((product) => makeUrlEntry(`/products/${product._id}`, product.updatedAt));
@@ -47,12 +51,13 @@ export const buildSitemapXml = ({ products = [], collections = [], categories = 
         ...collectionEntries,
         ...categoryEntries,
         ...productEntries,
+        ...postEntries,
         "</urlset>",
     ].join("");
 };
 
 export const getSitemap = asyncHandler(async (req, res) => {
-    const [products, collections, categories, hasBundles] = await Promise.all([
+    const [products, collections, categories, hasBundles, posts] = await Promise.all([
         Product.find({ published: true, isDeleted: { $ne: true } })
             .select("_id updatedAt")
             .lean(),
@@ -61,13 +66,14 @@ export const getSitemap = asyncHandler(async (req, res) => {
             .lean(),
         getActiveCategories(),
         isFeatureEnabled("bundleBuilder"),
+        getPublishedSlugs(),
     ]);
 
     res
         .status(200)
         .type("application/xml")
         .set("Cache-Control", "public, max-age=300")
-        .send(buildSitemapXml({ products, collections, categories, hasBundles }));
+        .send(buildSitemapXml({ products, collections, categories, hasBundles, posts }));
 });
 
 export const getRobots = (req, res) => {
@@ -82,6 +88,7 @@ export const getRobots = (req, res) => {
         "Disallow: /login",
         "Disallow: /register",
         "Disallow: /profile",
+        "Disallow: /payment",
         "Disallow: /api/",
         `Sitemap: ${getPublicSiteUrl()}/sitemap.xml`,
         "",

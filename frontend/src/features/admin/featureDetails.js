@@ -13,6 +13,10 @@ export const featureDetails = {
   multiCurrency: { label: "Multiple currencies", description: "Shows prices in the customer's currency." },
   courierExport: { label: "Courier export", description: "Exports orders in your courier's format." },
   advancedAnalytics: { label: "Advanced analytics", description: "Deeper sales and customer reports." },
+  onlinePayments: { label: "Online payments", description: "Customers can pay by card or wallet at checkout." },
+  courierBooking: { label: "Courier booking", description: "Books deliveries, prints labels and follows parcels from the orders page." },
+  whatsappNotifications: { label: "WhatsApp order updates", description: "Messages customers who ask for it when an order is placed, sent and delivered." },
+  blog: { label: "Journal", description: "Articles on your store, with their own pages for search engines." },
 };
 
 export const planLabels = { standard: "Standard", pro: "Pro", enterprise: "Enterprise" };

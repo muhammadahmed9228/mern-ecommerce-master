@@ -9,7 +9,7 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
     const [counts, [delivered], recentOrders, customers, products] = await Promise.all([
         Promise.all(ORDER_STATUSES.map(async (status) => [status, await Order.countDocuments({ status })])),
         Order.aggregate([
-            { $match: { status: "Delivered" } },
+            { $match: { status: "Delivered", paymentStatus: { $ne: "refunded" } } },
             { $group: { _id: null, revenue: { $sum: "$pricing.total" } } }
         ]),
         Order.find().select("orderNumber customerInfo.name pricing.total status createdAt").sort({ createdAt: -1 }).limit(5).lean(),

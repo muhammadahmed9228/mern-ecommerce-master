@@ -23,15 +23,20 @@ const toItemSummary = (items) => items
     .map(({ quantity, name, color, size, isGift }) => `${quantity} x ${name} (${color}, ${size}${isGift ? ", free gift" : ""})`)
     .join("; ");
 
+const PAYMENT_LABELS = { COD: "COD", BANK_TRANSFER: "Bank Transfer" };
+
+const getPaymentLabel = ({ paymentMethod, paymentStatus }) =>
+    (paymentMethod === "ONLINE" ? `Online (${paymentStatus || "unpaid"})` : PAYMENT_LABELS[paymentMethod] || "COD");
+
 const COLUMNS = {
     "Order Number": (order) => order.orderNumber,
     "Customer Name": (order) => oneLine(order.customerInfo.name),
     "Phone": (order) => toCourierPhone(order.customerInfo.phone),
     "City": (order) => oneLine(order.shippingInfo.city),
     "Address": (order) => oneLine([order.shippingInfo.address, order.shippingInfo.postalCode].filter(Boolean).join(" ")),
-    // What the rider collects, so nothing for orders paid by bank transfer
+    // What the rider collects, so nothing for orders paid by bank transfer or online
     "COD Amount": (order) => (order.paymentMethod === "COD" ? order.pricing.total : 0),
-    "Payment Method": (order) => (order.paymentMethod === "BANK_TRANSFER" ? "Bank Transfer" : "COD"),
+    "Payment Method": getPaymentLabel,
     "Status": (order) => order.status,
     "Item Summary": (order) => oneLine(toItemSummary(order.items)),
     "Created At": (order, formatDate) => formatDate(order.createdAt)
@@ -59,7 +64,7 @@ export const exportOrders = asyncHandler(async (req, res) => {
     if (status && !ORDER_STATUSES.includes(status)) throw new ApiError(400, "Invalid status provided");
 
     const orders = Order.find({ ...buildOrderFilter(req.query), ...(status && { status }) })
-        .select("orderNumber customerInfo shippingInfo pricing.total paymentMethod status items createdAt")
+        .select("orderNumber customerInfo shippingInfo pricing.total paymentMethod paymentStatus status items createdAt")
         .sort({ createdAt: -1 })
         .lean()
         .cursor();

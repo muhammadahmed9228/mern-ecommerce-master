@@ -22,6 +22,29 @@ const isAccepted = (check) => {
     }
 };
 
+// Add-ons whose keys only work together. Leaving all of them out is fine.
+const KEY_GROUPS = {
+    "Online payments": ["SAFEPAY_API_KEY", "SAFEPAY_SECRET_KEY", "SAFEPAY_WEBHOOK_SECRET"],
+    "PostEx booking": ["POSTEX_API_TOKEN", "POSTEX_PICKUP_ADDRESS_CODE"],
+    "WhatsApp updates": ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"],
+    "WhatsApp delivery reports": ["WHATSAPP_APP_SECRET", "WHATSAPP_WEBHOOK_VERIFY_TOKEN"]
+};
+
+// Never a reason to stop: the rest of the store works without them
+export const getAddOnWarnings = (env = process.env) => {
+    const warnings = Object.entries(KEY_GROUPS).flatMap(([name, keys]) => {
+        const missing = keys.filter((key) => !env[key]?.trim());
+        return missing.length && missing.length < keys.length ? [`${name}: stays off until ${missing.join(" and ")} is set`] : [];
+    });
+    const isSandbox = !["production", "live"].includes(env.SAFEPAY_ENV?.trim().toLowerCase());
+    if (env.NODE_ENV === "production" && env.SAFEPAY_SECRET_KEY?.trim() && isSandbox) {
+        warnings.push(env.SAFEPAY_ALLOW_SANDBOX?.trim().toLowerCase() === "true"
+            ? "SAFEPAY_ALLOW_SANDBOX is on: test cards count as real payments. Use it only for a test store."
+            : "Online payments: stays off because SAFEPAY_ENV is sandbox. Set it to production, with the live keys.");
+    }
+    return warnings;
+};
+
 const getMarketProblems = (env) => {
     const problems = [];
     const [timeZone, currency] = [env.STORE_TIMEZONE?.trim(), env.STORE_CURRENCY?.trim().toUpperCase()];
@@ -38,7 +61,15 @@ const getMarketProblems = (env) => {
     return problems;
 };
 
-const getChoiceProblems = (env) => [["STORE_PLAN", PLANS], ["COOKIE_SAME_SITE", SAME_SITE_VALUES]]
+const CHOICES = [
+    ["STORE_PLAN", PLANS],
+    ["COOKIE_SAME_SITE", SAME_SITE_VALUES],
+    ["PAYMENT_PROVIDER", ["safepay", "payfast"]],
+    ["SAFEPAY_ENV", ["sandbox", "production", "live"]],
+    ["COURIER_PROVIDER", ["postex", "mock"]]
+];
+
+const getChoiceProblems = (env) => CHOICES
     .filter(([name, values]) => env[name]?.trim() && !values.includes(env[name].trim().toLowerCase()))
     .map(([name, values]) => `${name} must be one of: ${values.join(", ")}`)
     .concat(getMarketProblems(env));
@@ -63,6 +94,7 @@ export const getConfigProblems = (env = process.env) => {
 // mistyped choices are reported, as placeholders are normal there. The values
 // themselves are never printed.
 export const checkConfig = (env = process.env) => {
+    for (const warning of getAddOnWarnings(env)) console.warn(warning);
     if (env.NODE_ENV === "production") {
         const problems = getConfigProblems(env);
         if (problems.length) throw new Error(`Fix these environment variables:\n- ${problems.join("\n- ")}`);

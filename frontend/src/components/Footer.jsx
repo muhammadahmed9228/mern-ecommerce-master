@@ -3,156 +3,112 @@ import logoImg from "../assets/logo.png";
 import { Link } from 'react-router-dom';
 import CurrencySelector from "../features/currency/components/CurrencySelector";
 import { storeConfig } from "../config/storeConfig";
+import useFeature from "../features/settings/hooks/useFeature";
 import { trackingServices } from "../utils/analytics";
 import { reopenConsent } from "../utils/consent";
 
 const { contact, social } = storeConfig;
 const socialLinks = Object.entries(social).filter(([, url]) => url);
 
+// Folds away on phones, always open from md up
+function FooterSection({ title, isOpen, onToggle, children }) {
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="flex min-h-11 w-full items-center justify-between text-left md:pointer-events-none md:min-h-0"
+      >
+        <h3 className="site-footer__heading">{title}</h3>
+        <span aria-hidden="true" className="md:hidden">{isOpen ? "−" : "+"}</span>
+      </button>
+      <div className={`text-sm md:mt-4 md:block ${isOpen ? "mt-2" : "hidden"}`}>{children}</div>
+    </div>
+  );
+}
+
+const INFORMATION = [
+  { label: "Disclaimer", to: "/disclaimer" },
+  { label: "Privacy Policy", to: "/privacy-policy" },
+  { label: "Refund Policy", to: "/refund-policy" },
+  { label: "Shipping Policy", to: "/shipping-policy" },
+  { label: "Terms and Conditions", to: "/terms-and-conditions" },
+];
+
 export default function Footer() {
   const [openSection, setOpenSection] = useState(null);
+  const journalEnabled = useFeature("blog");
+  const menu = [...storeConfig.footerMenu, ...(journalEnabled ? [{ label: "Journal", to: "/journal" }] : [])];
 
   const toggleSection = (section) => {
     setOpenSection(openSection === section ? null : section);
   };
 
   return (
-    <footer className="border-t border-brand-dark bg-brand-dark text-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid gap-8 md:grid-cols-2 xl:grid-cols-4">
-          <div>
-            <div className="flex items-center gap-3 mb-4">
-              <img
-                src={logoImg}
-                alt={`${storeConfig.name} logo`}
-                loading="lazy"
-                className="h-10 w-auto object-contain"
-              />
-              <span className="font-sans text-sm font-semibold uppercase tracking-[0.18em] text-brand-secondary">
-                {storeConfig.name}
-              </span>
+    <footer className="site-footer">
+      <div className="page-width site-footer__inner">
+        <div className="site-footer__columns">
+          <div className="site-footer__brand">
+            <div className="flex items-center gap-3">
+              <img src={logoImg} alt={`${storeConfig.name} logo`} loading="lazy" />
+              <span className="site-footer__name">{storeConfig.name}</span>
             </div>
-            <p className="leading-relaxed text-neutral-400">
-              {storeConfig.about}
-            </p>
+            <p className="site-footer__about">{storeConfig.about}</p>
           </div>
 
-          <div>
-            <button
-              onClick={() => toggleSection('support')}
-              className="flex w-full items-center justify-between md:cursor-default md:pointer-events-none text-left"
-            >
-              <h3 className="text-lg font-semibold tracking-wide uppercase text-white">
-                Customer Support
-              </h3>
-              <span className="text-white md:hidden">
-                {openSection === 'support' ? '−' : '+'}
-              </span>
-            </button>
-            <ul className={`mt-4 space-y-3 text-sm text-neutral-300 overflow-hidden transition-all duration-300 ${openSection === 'support' ? 'max-h-40' : 'max-h-0'} md:max-h-none`}>
-              <li>
-                <h3 className="text-lg tracking-wide uppercase text-white">
-                  Complains/ Need Help/ Contact
-                </h3>
-                <div className="flex flex-col gap-1">
-                  <a href={`mailto:${contact.email}`} className="hover:text-white transition-colors">{contact.email}</a>
-                  {contact.phone && <span>{contact.phone}</span>}
-                </div>
-              </li>
+          <FooterSection title="Customer Support" isOpen={openSection === "support"} onToggle={() => toggleSection("support")}>
+            <p>Complaints / Need Help / Contact</p>
+            <a href={`mailto:${contact.email}`} className="block break-words py-1">{contact.email}</a>
+            {contact.phone && <p className="py-1">{contact.phone}</p>}
+            {contact.address && (
+              <div className="mt-4">
+                <h4 className="site-footer__heading">Address</h4>
+                <p className="mt-1">{contact.address}</p>
+              </div>
+            )}
+          </FooterSection>
 
-              {contact.address && (
-                <li>
-                  <h3 className="text-lg font-semibold tracking-wide uppercase text-white">
-                    Address
-                  </h3>
-                  <span>{contact.address}</span>
-                </li>
-              )}
-            </ul>
-          </div>
-
-          <div>
-            <button
-              onClick={() => toggleSection('menu')}
-              className="flex w-full items-center justify-between md:cursor-default md:pointer-events-none text-left"
-            >
-              <h3 className="text-lg font-semibold tracking-wide uppercase text-white">
-                Menu
-              </h3>
-              <span className="text-white md:hidden">
-                {openSection === 'menu' ? '−' : '+'}
-              </span>
-            </button>
-            <ul className={`mt-4 space-y-3 text-sm text-neutral-300 overflow-hidden transition-all duration-300 ${openSection === 'menu' ? 'max-h-40' : 'max-h-0'} md:max-h-none`}>
-              {storeConfig.footerMenu.map(({ label, to }) => (
-                <li key={to}>
-                  <Link to={to} className="hover:text-white transition-colors">{label}</Link>
-                </li>
+          <FooterSection title="Menu" isOpen={openSection === "menu"} onToggle={() => toggleSection("menu")}>
+            <ul>
+              {menu.map(({ label, to }) => (
+                <li key={to}><Link to={to} className="block py-1.5">{label}</Link></li>
               ))}
             </ul>
-
             {socialLinks.length > 0 && (
-              <div className="mt-6">
-                <h4 className="text-sm font-semibold uppercase tracking-wide text-white">
-                  Social
-                </h4>
-                <div className="mt-3 flex flex-wrap gap-3 text-sm text-neutral-300">
+              <div className="mt-4">
+                <h4 className="site-footer__heading">Social</h4>
+                <div className="mt-1 flex flex-wrap gap-x-4">
                   {socialLinks.map(([network, url]) => (
-                    <a
-                      key={network}
-                      href={url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="capitalize hover:text-white transition-colors"
-                    >
+                    <a key={network} href={url} target="_blank" rel="noreferrer" className="py-1.5 capitalize">
                       {network}
                     </a>
                   ))}
                 </div>
               </div>
             )}
-          </div>
+          </FooterSection>
 
-          <div>
-            <button
-              onClick={() => toggleSection('info')}
-              className="flex w-full items-center justify-between md:cursor-default md:pointer-events-none text-left"
-            >
-              <h3 className="text-lg font-semibold tracking-wide uppercase text-white">
-                INFORMATION
-              </h3>
-              <span className="text-white md:hidden">
-                {openSection === 'info' ? '−' : '+'}
-              </span>
-            </button>
-            <ul className={`mt-4 space-y-3 text-sm text-neutral-300 overflow-hidden transition-all duration-300 ${openSection === 'info' ? 'max-h-60' : 'max-h-0'} md:max-h-none`}>
-              <li>
-                <Link to="/disclaimer" className="hover:text-white transition-colors">Disclaimer</Link>
-              </li>
-              <li>
-                <Link to="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link>
-              </li>
-              <li>
-                <Link to="/refund-policy" className="hover:text-white transition-colors">Refund Policy</Link>
-              </li>
-              <li>
-                <Link to="/shipping-policy" className="hover:text-white transition-colors">Shipping Policy</Link>
-              </li>
-              <li>
-                <Link to="/terms-and-conditions" className="hover:text-white transition-colors">Terms and Conditions</Link>
-              </li>
+          <FooterSection title="Information" isOpen={openSection === "info"} onToggle={() => toggleSection("info")}>
+            <ul>
+              {INFORMATION.map(({ label, to }) => (
+                <li key={to}><Link to={to} className="block py-1.5">{label}</Link></li>
+              ))}
               {trackingServices.length > 0 && (
-                <li>
-                  <button type="button" onClick={reopenConsent} className="cursor-pointer hover:text-white transition-colors">Cookie choices</button>
-                </li>
+                <li><button type="button" onClick={reopenConsent} className="py-1.5">Cookie choices</button></li>
               )}
             </ul>
-          </div>
+          </FooterSection>
         </div>
 
-        <div className="mt-10 flex flex-col items-center gap-4 border-t border-neutral-700 pt-6 text-sm text-neutral-400">
-          <CurrencySelector showLabel />
+        {/* Only shown by the Enterprise preset */}
+        <p aria-hidden="true" className="site-footer__wordmark" style={{ "--name-length": storeConfig.name.length }}>
+          {storeConfig.name}
+        </p>
+
+        <div className="site-footer__base">
           <p>© {new Date().getFullYear()} {storeConfig.name}. All rights reserved.</p>
+          <CurrencySelector showLabel />
         </div>
       </div>
     </footer>

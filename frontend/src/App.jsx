@@ -5,6 +5,7 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import AppErrorBoundary from "./components/AppErrorBoundary";
 import ScrollToTop from "./components/ScrollToTop";
+import ThemePreset from "./components/ThemePreset";
 import { getSettingsApi } from "./features/settings/api/settingsApi";
 import { setSettings, settingsFailed } from "./features/settings/settingsSlice";
 import { getMeApi } from "./features/auth/api/authApi";
@@ -40,6 +41,9 @@ import ProductDetailPage from "./features/products/pages/ProductDetailPage";
 import CartPage from "./features/cart/pages/CartPage";
 import CheckoutPage from "./features/checkout/pages/CheckoutPage";
 import OrderSuccessPage from "./features/checkout/pages/OrderSuccessPage";
+import PaymentReturnPage from "./features/payments/pages/PaymentReturnPage";
+import JournalPage from "./features/blog/pages/JournalPage";
+import JournalPostPage from "./features/blog/pages/JournalPostPage";
 import TrackOrderPage from "./features/orders/pages/TrackOrderPage";
 import BundlesPage from "./features/bundles/pages/BundlesPage";
 import WishlistPage from "./features/wishlist/pages/WishlistPage";
@@ -80,6 +84,7 @@ export default function App() {
         toastClassName="store-toast"
       />
       <BrowserRouter>
+        <ThemePreset />
         <ScrollToTop />
         <AppErrorBoundary>
         <Routes>
@@ -89,6 +94,8 @@ export default function App() {
             <Route path="collections/:slug" element={<CollectionPage />} />
             <Route path="category/:slug" element={<CollectionPage type="category" />} />
             <Route path="bundles" element={<BundlesPage />} />
+            <Route path="journal" element={<JournalPage />} />
+            <Route path="journal/:slug" element={<JournalPostPage />} />
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
             <Route path="forgot-password" element={<ForgotPasswordPage />} />
@@ -117,6 +124,7 @@ export default function App() {
             {/* Protected Customer Routes */}
             <Route element={<ProtectedRoute />}>
               <Route path="profile" element={<ProfilePage />} />
+              <Route path="payment/return/:orderNumber?" element={<PaymentReturnPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>

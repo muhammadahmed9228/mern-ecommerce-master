@@ -4,8 +4,10 @@ import { toast } from "react-toastify";
 import { getCategoryBySlugApi } from "../../categories/api/categoriesApi";
 import { getCollectionBySlugApi, getProductsApi } from "../api/productsApi";
 import ProductCard from "../components/ProductCard";
+import ProductGridSkeleton from "../../../components/ProductGridSkeleton";
 import SEO from "../../../components/SEO";
 import { getCategorySeo, getCollectionSeo } from "../../../config/seo";
+import { getImageAttributes } from "../../../utils/image";
 
 const PRODUCTS_PER_PAGE = 8;
 
@@ -82,7 +84,7 @@ export default function CollectionPage({ type = "collection" }) {
     }
   };
 
-  if (loading) return <div className="py-20 text-center animate-pulse">Loading...</div>;
+  if (loading) return <div className="page-width py-12"><ProductGridSkeleton label={`Loading ${type}`} /></div>;
   if (!collection) return <div className="py-20 text-center capitalize">{type} not found.</div>;
 
   return (
@@ -93,25 +95,21 @@ export default function CollectionPage({ type = "collection" }) {
         image={source.getImage(collection)}
         type="website"
       />
-      {/* Collection Hero Banner */}
-      {source.getImage(collection) ? (
-        <div className="relative min-h-[16rem] py-12 md:py-0 md:h-80 bg-neutral-900 flex items-center justify-center text-center -mx-6 w-[calc(100%+3rem)] md:mx-0 md:w-full overflow-hidden">
-          <img src={source.getImage(collection)} alt={collection.name} className="absolute inset-0 w-full h-full object-cover opacity-40" />
-          <div className="relative z-10 text-white px-4">
-            <h1 className="text-4xl md:text-5xl font-serif font-bold mb-4">{collection.name}</h1>
-            {collection.description && <p className="text-lg text-neutral-200 max-w-2xl mx-auto">{collection.description}</p>}
+      <header className={`page-width collection-hero collection-hero--${source.getImage(collection) ? "image" : "plain"}`}>
+        {source.getImage(collection) && (
+          <div className="collection-hero__media">
+            <img {...getImageAttributes(source.getImage(collection), "100vw")} alt="" fetchPriority="high" />
           </div>
+        )}
+        <div className="collection-hero__body">
+          <h1 className="section-title">{collection.name}</h1>
+          {collection.description && <p className="collection-hero__text">{collection.description}</p>}
         </div>
-      ) : (
-        <div className="max-w-7xl mx-auto px-4 md:px-8 pt-10 md:pt-14">
-          <h1 className="text-4xl md:text-5xl font-serif text-brand-dark">{collection.name}</h1>
-          {collection.description && <p className="mt-4 max-w-2xl text-neutral-600">{collection.description}</p>}
-        </div>
-      )}
+      </header>
 
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-8">
+      <div className="page-width">
         {(collection.parent || collection.children?.length > 0) && (
-          <nav aria-label="Related categories" className="mb-6 flex flex-wrap gap-2 text-sm">
+          <nav aria-label="Related categories" className="mt-6 flex flex-wrap gap-2 text-sm">
             {collection.parent && (
               <Link to={`/category/${collection.parent.slug}`} className="border border-transparent py-2 pr-4 text-neutral-600 underline underline-offset-4 hover:text-brand-primary">
                 All {collection.parent.name}
@@ -126,11 +124,11 @@ export default function CollectionPage({ type = "collection" }) {
         )}
 
         {/* Sorting Controls */}
-        <div className="flex justify-between items-center mb-8 pb-4 border-b border-neutral-200">
-          <p className="text-neutral-500 font-medium">{totalProducts} {totalProducts === 1 ? "Product" : "Products"}</p>
+        <div className="listing-bar">
+          <p>{totalProducts} {totalProducts === 1 ? "Product" : "Products"}</p>
           <select
             aria-label="Sort products"
-            className="border border-neutral-300 px-3 py-2 rounded-md focus:outline-none text-sm font-medium"
+            className="select-field"
             value={sort}
             onChange={(e) => setSort(e.target.value)}
           >
@@ -145,13 +143,14 @@ export default function CollectionPage({ type = "collection" }) {
         {/* Product Grid */}
         {products.length > 0 ? (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <h2 className="sr-only">Products</h2>
+            <div className="product-grid">
               {products.map((product, index) => (
                 <ProductCard key={product._id} product={product} isAboveFold={index < 4} />
               ))}
             </div>
             {page < totalPages && (
-              <div className="flex flex-col items-center gap-2 mt-10">
+              <div className="mt-12 flex flex-col items-center gap-4">
                 <p className="text-sm text-neutral-500">
                   Showing {products.length} of {totalProducts} products
                 </p>
@@ -159,7 +158,7 @@ export default function CollectionPage({ type = "collection" }) {
                   type="button"
                   onClick={handleViewMore}
                   disabled={loadingMore}
-                  className="px-6 py-3 border border-neutral-900 rounded-md font-medium hover:bg-neutral-900 hover:text-white transition disabled:opacity-50"
+                  className="button button--outline"
                 >
                   {loadingMore ? "Loading..." : "View More"}
                 </button>
@@ -167,10 +166,10 @@ export default function CollectionPage({ type = "collection" }) {
             )}
           </>
         ) : (
-          <div className="text-center py-20 bg-neutral-50 rounded-lg">
-            <h3 className="text-xl font-medium text-neutral-900 mb-2">No products found</h3>
+          <div className="py-16">
+            <h2 className="mb-2 text-2xl font-medium text-brand-dark">No products found</h2>
             <p className="text-neutral-500 mb-6">We are currently updating this {type}. Check back soon!</p>
-            <Link to="/products" className="bg-neutral-900 text-white px-6 py-2 rounded-md">Continue Shopping</Link>
+            <Link to="/products" className="button">Continue Shopping</Link>
           </div>
         )}
       </div>

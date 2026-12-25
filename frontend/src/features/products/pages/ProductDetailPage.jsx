@@ -254,7 +254,7 @@ export default function ProductDetailPage() {
         <ImageViewer src={activeImage} productName={product.name} onClose={() => setIsImageViewerOpen(false)} />
       )}
 
-      <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 overflow-hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 md:mb-6">
+      <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 overflow-hidden text-[0.8125rem] text-neutral-500 md:mb-6">
         <Link to="/" className="shrink-0 transition hover:text-brand-primary">Home</Link>
         <span aria-hidden="true" className="text-brand-secondary">/</span>
         <Link to="/products" className="shrink-0 transition hover:text-brand-primary">Products</Link>
@@ -346,7 +346,7 @@ export default function ProductDetailPage() {
         <div className="w-full md:w-1/2 space-y-6">
 
           <div>
-            <h1 className="mb-2 text-3xl font-medium text-brand-dark">{product.name}</h1>
+            <h1 className="section-title mb-3">{product.name}</h1>
             <div className="flex items-center space-x-3 text-xl">
               <span className="font-semibold text-brand-primary">{formatPrice(finalPrice)}</span>
               {product.discount > 0 && (
@@ -496,7 +496,7 @@ export default function ProductDetailPage() {
 
           {/* Quantity & Add to Cart */}
           {!showStockAlert && <div className="flex gap-4 border-t border-brand-secondary pt-4">
-            <div className="flex items-center border border-brand-secondary bg-white">
+            <div className="flex items-center overflow-hidden rounded-md border border-brand-secondary bg-white">
               <button
                 type="button"
                 aria-label="Decrease quantity"
@@ -577,14 +577,14 @@ export default function ProductDetailPage() {
       {relatedProducts.length > 0 && (
         <section className="mt-16 border-t border-brand-secondary/70 pt-10">
           <div className="mb-6">
-            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-primary">
+            <p className="section-head__eyebrow">
               Curated for you
             </p>
-            <h2 className="text-3xl font-medium text-brand-dark md:text-4xl">
+            <h2 className="section-title">
               You May Also Like
             </h2>
           </div>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-8">
+          <div className="product-grid">
             {relatedProducts.slice(0, 4).map((relatedProduct) => (
               <ProductCard key={relatedProduct._id} product={relatedProduct} />
             ))}

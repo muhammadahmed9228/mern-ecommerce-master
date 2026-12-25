@@ -11,8 +11,9 @@ const PRIVACY_LAST_UPDATED = "December 2026";
 const RETURN_WINDOW = "7 calendar days";
 
 // Describes only what this store does: `trackingServices` lists the tracking it
-// uses, and `cartReminders` is true if it emails about unfinished orders.
-export const getPrivacyPolicy = ({ trackingServices = [], cartReminders = false } = {}) => {
+// uses, and `cartReminders` is true if it emails about unfinished orders. The same goes for
+// `onlinePayments` and `whatsappUpdates`.
+export const getPrivacyPolicy = ({ trackingServices = [], cartReminders = false, onlinePayments = false, whatsappUpdates = false } = {}) => {
   const hasTracking = trackingServices.length > 0;
   const services = trackingServices.join(" and ");
   return {
@@ -43,6 +44,7 @@ export const getPrivacyPolicy = ({ trackingServices = [], cartReminders = false 
         list: [
           "Processing, verifying, and dispatching your orders.",
           "Communicating tracking updates, delivery status, and order confirmations via SMS, email, or WhatsApp.",
+          ...(whatsappUpdates ? ["Sending automatic order updates on WhatsApp, only for orders where you asked for them at checkout."] : []),
           "Making custom-sized items to your specific measurements.",
           "Providing responsive customer support and addressing inquiries.",
           "Preventing fraudulent activities and misuse of the site.",
@@ -69,6 +71,8 @@ export const getPrivacyPolicy = ({ trackingServices = [], cartReminders = false 
         list: [
           `**Logistics & Couriers:** Delivery address and contact number are provided to our trusted courier partners${market.couriers.length ? ` (e.g., ${market.couriers.join(", ")})` : ""} solely for fulfillment.`,
           "**Service Providers:** The companies that host our website, database and images, and send our emails.",
+          ...(onlinePayments ? ["**Payment Provider:** If you pay online, you enter your card or wallet details on our payment provider's own page. We never receive or store them, only whether the payment succeeded."] : []),
+          ...(whatsappUpdates ? ["**WhatsApp (Meta):** If you ask for order updates on WhatsApp, your phone number, name and order details are sent through it."] : []),
           "**Security & Sign-In:** Cloudflare checks that forms are submitted by people. If you choose to sign in with Google, Google confirms your name and email address to us.",
           ...(hasTracking ? [`**Analytics & Advertising:** ${services}, only if you accept tracking.`] : []),
         ],

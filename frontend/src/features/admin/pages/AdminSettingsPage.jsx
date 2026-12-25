@@ -74,6 +74,7 @@ function FeatureRow({ feature, checked, onChange }) {
         <p id={`${id}-info`} className="mt-0.5 text-sm text-neutral-600">
           {description}
           {lockReason && <span className="block font-medium sm:hidden">{lockReason}</span>}
+          {!lockReason && feature.needsSetup && <span className="block text-amber-900">Has no effect yet: its keys are missing on the server.</span>}
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-4">

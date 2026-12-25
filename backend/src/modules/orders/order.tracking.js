@@ -34,7 +34,10 @@ export const matchesCustomer = (customerInfo, emailOrPhone) => {
 
 // The customer's own order, without the store's notes and bookkeeping
 export const toCustomerOrder = (order) => {
-    const { idempotencyKey, inventoryRestoredAt, fulfillment, ...view } = order.toJSON();
+    const {
+        idempotencyKey, inventoryRestoredAt, paymentAlert, courierProvider, courierStatus, courierBookingStartedAt,
+        fulfillment, ...view
+    } = order.toJSON();
     const { internalNotes, ...delivery } = fulfillment || {};
     return { ...view, fulfillment: delivery };
 };

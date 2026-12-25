@@ -153,6 +153,12 @@ export const createOrderLimiter = createFormLimiter("Too many orders from your n
 // Saved in the background while the customer fills in the checkout form
 export const abandonedCartLimiter = createFormLimiter("Too many requests, please try again in 15 minutes", 40);
 
+// Webhooks all come from the provider's few addresses, and a refused one is sent again
+export const paymentWebhookLimiter = createFormLimiter("Too many requests, please try again later", 3000);
+export const whatsappWebhookLimiter = createFormLimiter("Too many requests, please try again later", 3000);
+export const initiatePaymentLimiter = createFormLimiter("Too many payment attempts, please try again in 15 minutes", 30);
+export const verifyPaymentLimiter = createFormLimiter("Too many requests, please try again in 15 minutes", 150);
+
 export const unsubscribeLimiter = createFormLimiter("Too many requests, please try again in 15 minutes", 20);
 
 // Strict Coupon Apply Limiter: 10 attempts per 15 minutes per IP

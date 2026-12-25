@@ -38,6 +38,8 @@ export const useDatabase = (name) => {
     test.beforeEach(async (t) => {
         clientIp += 1; // Rate limits start fresh for each test
         t.mock.method(axios, "post", async () => ({ data: { success: true } }));
+        // Payment, courier and WhatsApp requests: tests that need one replace this
+        t.mock.method(axios, "request", async ({ url }) => { throw new Error(`Unexpected request to ${url}`); });
         await Promise.all(Object.values(mongoose.models).map((model) => model.deleteMany({})));
         clearSettingsCache();
     });

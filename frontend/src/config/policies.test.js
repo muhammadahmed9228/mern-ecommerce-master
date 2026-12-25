@@ -37,3 +37,9 @@ test("the shipping policy states the store's own delivery time, charge and free 
   assert.doesNotMatch(readShipping({}), /undefined|NaN|Rs\. 0/);
   assert.doesNotMatch(readShipping({ shipping: { cost: 300, minDays: 3, maxDays: 7 }, freeShippingThreshold: 0 }), /Rs\. 0/);
 });
+
+test("the privacy policy names the payment provider and WhatsApp only while they are used", () => {
+  assert.doesNotMatch(read(), /Payment Provider|\(Meta\)|automatic order updates/);
+  assert.match(read({ onlinePayments: true }), /Payment Provider.*never receive or store/);
+  assert.match(read({ whatsappUpdates: true }), /automatic order updates.*WhatsApp \(Meta\)/);
+});

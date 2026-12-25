@@ -1,89 +1,100 @@
-import { storeConfig } from "../../../config/storeConfig";
 import { useRef, useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { storeConfig } from "../../../config/storeConfig";
+import { getImageAttributes } from "../../../utils/image";
+import { prefersReducedMotion } from "../../../utils/reveal";
+import { useThemeLayout } from "../../settings/hooks/useThemePreset";
 
+const SLIDE_INTERVAL_MS = 6000;
+
+// One structure for every design preset; src/storefront.css decides whether the
+// text sits beside, below or on the picture.
 export default function HeroCarousel({ slides }) {
+  const { heroImageSizes } = useThemeLayout();
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [hasChanged, setHasChanged] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  // The slides overlap, so the browser would fetch every picture at once and
+  // slow down the only one that shows. The others wait for it.
+  const [isFirstLoaded, setIsFirstLoaded] = useState(false);
   const touchStartX = useRef(null);
+  const slideCount = slides?.length || 0;
 
-  // Auto-advance slides every 5 seconds
+  const showSlide = (index) => {
+    setCurrentIndex((index + slideCount) % slideCount);
+    setHasChanged(true);
+  };
+
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slideCount <= 1 || isPaused || prefersReducedMotion()) return undefined;
     const interval = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % slides.length);
-    }, 3000);
+      setCurrentIndex((index) => (index + 1) % slideCount);
+      setHasChanged(true);
+    }, SLIDE_INTERVAL_MS);
+    // Starts over when a slide is picked by hand, so it gets its full time
     return () => clearInterval(interval);
-  }, [slides.length]);
-
-  const showPreviousSlide = () => {
-    setCurrentIndex((index) => (index - 1 + slides.length) % slides.length);
-  };
-
-  const showNextSlide = () => {
-    setCurrentIndex((index) => (index + 1) % slides.length);
-  };
+  }, [slideCount, isPaused, currentIndex]);
 
   const handleTouchStart = (event) => {
     touchStartX.current = event.touches[0].clientX;
   };
 
   const handleTouchEnd = (event) => {
-    if (touchStartX.current === null || slides.length < 2) return;
+    if (touchStartX.current === null || slideCount < 2) return;
 
     const distance = event.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(distance) > 45) {
-      if (distance < 0) showNextSlide();
-      else showPreviousSlide();
-    }
+    if (Math.abs(distance) > 45) showSlide(currentIndex + (distance < 0 ? 1 : -1));
     touchStartX.current = null;
   };
 
-  if (!slides || slides.length === 0) return null;
+  if (slideCount === 0) return null;
 
   return (
     <section
-      className="relative h-[68vh] min-h-[30rem] w-full overflow-hidden bg-brand-dark touch-pan-y md:h-[78vh]"
+      aria-label="Highlights"
+      className="hero"
+      data-changed={hasChanged}
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {slides.map((slide, index) => (
-        <div 
-          key={slide._id}
-          className={`absolute inset-0 transition-opacity duration-1000 ${index === currentIndex ? "opacity-100" : "opacity-0 pointer-events-none"}`}
-        >
-          {/* Background Image with Dark Overlay */}
-          <div className="absolute inset-0 z-10 bg-brand-dark/35"></div>
-          <img src={slide.image.url} alt={slide.heading} loading={index === 0 ? "eager" : "lazy"} fetchPriority={index === 0 ? "high" : undefined} className="h-full w-full object-cover transition-transform duration-[7000ms] ease-out" />
-          
-          {/* Text Content */}
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center text-white">
-            <p className="mb-5 text-[10px] font-semibold uppercase tracking-[0.38em] text-brand-secondary">{storeConfig.name} / New season</p>
-            <h2 className="max-w-4xl text-4xl font-medium leading-[0.95] tracking-wide md:text-7xl">{slide.heading}</h2>
-            {slide.subtitle && (
-              <p className="mb-8 mt-5 max-w-xl text-sm leading-relaxed text-white/90 md:text-lg">{slide.subtitle}</p>
-            )}
-            {slide.buttonText && (
-              <Link 
-                to={slide.buttonUrl} 
-                className="border border-white/70 px-8 py-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-white transition hover:border-white hover:bg-white hover:text-brand-dark"
-              >
-                {slide.buttonText}
-              </Link>
-            )}
+      <div className="hero__slides">
+        {slides.map((slide, index) => (
+          <div key={slide._id} className="hero__slide" data-active={index === currentIndex} inert={index !== currentIndex}>
+            <div className="hero__media">
+              {index === 0 ? (
+                <img {...getImageAttributes(slide.image.url, heroImageSizes)} alt={slide.heading} fetchPriority="high" onLoad={() => setIsFirstLoaded(true)} onError={() => setIsFirstLoaded(true)} />
+              ) : (
+                isFirstLoaded && <img {...getImageAttributes(slide.image.url, heroImageSizes)} alt={slide.heading} fetchPriority="low" />
+              )}
+            </div>
+            <div className="hero__content">
+              <p className="hero__eyebrow">{storeConfig.name} / New season</p>
+              <h2 className="display-title">{slide.heading}</h2>
+              <div className="hero__foot">
+                {slide.subtitle && <p className="hero__text">{slide.subtitle}</p>}
+                {slide.buttonText && <Link to={slide.buttonUrl} className="button">{slide.buttonText}</Link>}
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
 
-      {/* Manual Navigation Dots */}
-      {slides.length > 1 && (
-        <div className="absolute bottom-7 left-1/2 z-30 flex -translate-x-1/2 space-x-2">
-          {slides.map((_, index) => (
-            <button 
-              key={index} 
-              onClick={() => setCurrentIndex(index)}
-              aria-label={`Go to slide ${index + 1}`}
-              className={`h-1.5 transition-all ${index === currentIndex ? "w-8 bg-white" : "w-3 bg-white/50"}`}
-            />
+      {slideCount > 1 && (
+        <div className="hero__nav">
+          {slides.map((slide, index) => (
+            <button
+              key={slide._id}
+              type="button"
+              onClick={() => showSlide(index)}
+              aria-label={`Go to slide ${index + 1}: ${slide.heading}`}
+              aria-current={index === currentIndex}
+            >
+              <span className="hero__nav-label">{slide.heading}</span>
+            </button>
           ))}
         </div>
       )}

@@ -19,7 +19,7 @@ export default function CurrencySelector({ showLabel = false, className = "" }) 
           id={id}
           value={currency}
           onChange={(event) => dispatch(selectCurrency(event.target.value))}
-          className="cursor-pointer appearance-none border-b border-current/30 bg-transparent py-1 pl-0.5 pr-5 text-sm font-medium outline-none transition-colors hover:border-current focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary"
+          className="cursor-pointer appearance-none border-b border-current/30 bg-transparent py-1 pl-0.5 pr-5 text-sm font-medium transition-colors hover:border-current focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-primary"
         >
           {available.map((code) => (
             <option key={code} value={code} title={currencies[code].name} className="bg-white text-brand-text">{code}</option>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { getProductsApi } from "../api/productsApi";
 import ProductCard from "../components/ProductCard";
+import ProductGridSkeleton from "../../../components/ProductGridSkeleton";
 import CategoryFilter from "../../categories/components/CategoryFilter";
 import { toast } from "react-toastify";
 import { useSearchParams } from "react-router-dom";
@@ -81,45 +82,42 @@ export default function ProductsPage() {
   });
 
   return (
-    <div className="py-8">
+    <div className="pb-12">
       <SEO
         {...pageSeo.products}
         canonicalPath="/products"
       />
-      <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
-        <h2 className="text-3xl font-serif font-bold">All Products</h2>
+      <div className="page-head">
+        <h1 className="section-title">All Products</h1>
 
-        <div className="flex gap-4 w-full md:w-auto">
-          <select
-            aria-label="Sort products"
-            className="border border-neutral-300 px-3 py-2 rounded-md focus:outline-none"
-            value={sort}
-            onChange={(e) => setFilter("sort", e.target.value)}
-          >
-            <option value="createdAt">Newest First</option>
-            <option value="bestselling">Bestselling</option>
-            <option value="featured">Featured</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-          </select>
-        </div>
+        <select
+          aria-label="Sort products"
+          className="select-field"
+          value={sort}
+          onChange={(e) => setFilter("sort", e.target.value)}
+        >
+          <option value="createdAt">Newest First</option>
+          <option value="bestselling">Bestselling</option>
+          <option value="featured">Featured</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+        </select>
       </div>
 
       <CategoryFilter value={category} onChange={(value) => setFilter("category", value)} className="mb-8" />
 
       {loading ? (
-        <div className="text-center py-20 text-neutral-500">
-          Loading products...
-        </div>
+        <ProductGridSkeleton label="Loading products" />
       ) : products.length > 0 ? (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          <h2 className="sr-only">Products</h2>
+          <div className="product-grid">
             {products.map((product, index) => (
               <ProductCard key={product._id} product={product} isAboveFold={index < 4} />
             ))}
           </div>
           {page < totalPages && (
-            <div className="flex flex-col items-center gap-2 mt-10">
+            <div className="mt-12 flex flex-col items-center gap-4">
               <p className="text-sm text-neutral-500">
                 Showing {products.length} of {totalProducts} products
               </p>
@@ -127,7 +125,7 @@ export default function ProductsPage() {
                 type="button"
                 onClick={handleViewMore}
                 disabled={loadingMore}
-                className="px-6 py-3 border border-neutral-900 rounded-md font-medium hover:bg-neutral-900 hover:text-white transition disabled:opacity-50"
+                className="button button--outline"
               >
                 {loadingMore ? "Loading..." : "View More"}
               </button>

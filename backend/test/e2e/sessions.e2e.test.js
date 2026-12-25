@@ -9,6 +9,8 @@ process.env.REFRESH_TOKEN_SECRET ||= "test-refresh-secret";
 process.env.REFRESH_TOKEN_EXPIRY ||= "7d";
 
 const { Session } = await import("../../src/modules/auth/session.model.js");
+const { startSession } = await import("../../src/modules/auth/session.service.js");
+const { changeAdminPassword } = await import("../../scripts/changeAdminPassword.js");
 
 useDatabase("sessions-e2e");
 
@@ -102,6 +104,81 @@ test("changing the password signs out every device", async () => {
     assert.equal((await there.refresh()).status, 401);
     assert.equal(await Session.countDocuments(), 0);
     assert.equal((await here.login(user.email, "another-password")).status, 200);
+});
+
+// As sent by email. Returns the token in the link.
+const createResetLink = async (user) => {
+    const token = user.createPasswordResetToken();
+    await user.save();
+    return token;
+};
+const useResetLink = (token) => createBrowser().call("post", `/auth/reset-password/${token}`, { newPassword: "from-the-old-link" });
+
+test("changing the password cancels a reset link that was sent before", async () => {
+    const user = await createUser();
+    const token = await createResetLink(user);
+    const browser = createBrowser();
+    await browser.login(user.email);
+    assert.equal((await browser.call("post", "/auth/change-password", { oldPassword: PASSWORD, newPassword: "another-password" })).status, 200);
+    assert.equal((await useResetLink(token)).status, 400);
+    assert.equal((await browser.login(user.email, "another-password")).status, 200);
+});
+
+test("npm run admin:password replaces the password and ends all access from before", async () => {
+    const NEW_PASSWORD = "a-new-admin-password";
+    const [admin, customer] = [await createUser("admin"), await createUser()];
+    const token = await createResetLink(admin);
+    const [office, phone, shopper] = [createBrowser(), createBrowser(), createBrowser()];
+    await office.login(admin.email);
+    await phone.login(admin.email);
+    await shopper.login(customer.email);
+    assert.equal((await office.call("get", "/admin/dashboard")).status, 200);
+    const signedInBefore = await User.findById(admin._id);
+
+    await changeAdminPassword(" Admin@Example.com ", NEW_PASSWORD);
+
+    for (const browser of [office, phone]) {
+        const copy = { ...browser.jar };
+        assert.equal((await browser.call("get", "/admin/dashboard", undefined, copy)).status, 401);
+        assert.equal((await createBrowser().refresh(copy.refreshToken)).status, 401);
+    }
+    // A sign-in with the old password that was under way during the change
+    const late = await startSession(signedInBefore);
+    assert.equal((await phone.call("get", "/admin/dashboard", undefined, late)).status, 401);
+    assert.equal((await createBrowser().refresh(late.refreshToken)).status, 401);
+
+    assert.equal((await useResetLink(token)).status, 400);
+    assert.equal((await createBrowser().login(admin.email)).status, 401);
+    assert.equal((await office.login(admin.email, NEW_PASSWORD)).status, 200);
+    assert.equal((await office.call("get", "/admin/dashboard")).status, 200);
+    assert.equal(await shopper.isSignedIn(), true);
+});
+
+test("npm run admin:password refuses weak or reused passwords and other accounts", async (t) => {
+    const [admin, customer] = [await createUser("admin"), await createUser()];
+    const browser = createBrowser();
+    await browser.login(admin.email);
+    const before = process.env.ADMIN_PASSWORD;
+    process.env.ADMIN_PASSWORD = "the-one-in-the-env-file";
+    t.after(() => {
+        if (before === undefined) delete process.env.ADMIN_PASSWORD;
+        else process.env.ADMIN_PASSWORD = before;
+    });
+
+    for (const [email, password, reason] of [
+        [admin.email, "too-short", /at least 12/],
+        [admin.email, undefined, /at least 12/],
+        [admin.email, "x".repeat(73), /at most 72/],
+        [admin.email, PASSWORD, /current password/],
+        [admin.email, process.env.ADMIN_PASSWORD, /current password/],
+        [customer.email, "a-new-admin-password", /no admin/],
+        ["nobody@example.com", "a-new-admin-password", /no admin/],
+        [undefined, "a-new-admin-password", /ADMIN_EMAIL/]
+    ]) await assert.rejects(changeAdminPassword(email, password), reason);
+
+    assert.equal(await browser.isSignedIn(), true);
+    assert.equal((await User.findById(admin._id)).tokenVersion, 0);
+    assert.equal(await (await User.findById(customer._id)).isPasswordCorrect(PASSWORD), true);
 });
 
 test("a session from before the password change can't be used even if it was left behind", async () => {

@@ -1,7 +1,8 @@
 // Single source of truth for feature flags.
 //   plan    - lowest plan that may use the feature
 //   default - state when StoreSettings has no explicit value
-// Add a new feature with `default: false` until it has actually been built.
+// Add-ons that need keys from another company are off until they are set up.
+// A feature that isn't built yet needs `built: false` and `default: false`.
 
 export const PLANS = ["standard", "pro", "enterprise"];
 
@@ -17,7 +18,11 @@ export const FEATURES = {
     bundleBuilder: { plan: "enterprise", default: true },
     multiCurrency: { plan: "enterprise", default: true },
     courierExport: { plan: "enterprise", default: true },
-    advancedAnalytics: { plan: "enterprise", default: true }
+    advancedAnalytics: { plan: "enterprise", default: true },
+    onlinePayments: { plan: "enterprise", default: false },
+    courierBooking: { plan: "enterprise", default: false },
+    whatsappNotifications: { plan: "enterprise", default: false },
+    blog: { plan: "enterprise", default: false }
 };
 
 export const FEATURE_NAMES = Object.keys(FEATURES);
@@ -33,12 +38,12 @@ export const getStorePlan = () => {
 export const isFeatureInPlan = (name, plan = getStorePlan()) =>
     isKnownFeature(name) && PLANS.indexOf(FEATURES[name].plan) <= PLANS.indexOf(plan);
 
-// For the admin settings page. Unbuilt features are the ones still off by default.
+// For the admin settings page
 export const getFeatureCatalog = () => FEATURE_NAMES.map((name) => ({
     name,
     plan: FEATURES[name].plan,
     inPlan: isFeatureInPlan(name),
-    built: FEATURES[name].default
+    built: FEATURES[name].built ?? true
 }));
 
 // Effective flags: the stored toggle (or its default), limited by the plan.

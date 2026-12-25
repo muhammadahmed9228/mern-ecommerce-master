@@ -1,9 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="%STORE_THEME%">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/src/assets/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Starts the homepage's first picture early: src/utils/heroPreload.js. Stays
+         above the stylesheet, which would hold it back. -->
+    <script>%HERO_PRELOAD%</script>
+    <link rel="preconnect" href="https://ik.imagekit.io" />
+    <!-- One request for every preset. Browsers only download the fonts the page uses. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600&family=Instrument+Sans:wght@400..600&family=Mona+Sans:wdth,wght@112.5,400..600&display=swap" />
     <meta name="description" content="%STORE_DESCRIPTION%" data-prerendered />
     <title data-prerendered>%STORE_TITLE%</title>
   </head>

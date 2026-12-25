@@ -17,4 +17,13 @@ export const checkTransactionSupport = async (connection = mongoose.connection) 
     console.warn(NO_TRANSACTIONS);
 };
 
+// These indexes stop double payments and messages, so a database that refuses
+// to build them has to be noticed. The rest of the store can still run.
+export const checkUniqueIndexes = async (modelNames, connection = mongoose.connection) => {
+    const results = await Promise.allSettled(modelNames.map((name) => connection.model(name).init()));
+    const failed = modelNames.filter((name, index) => results[index].status === "rejected");
+    for (const name of failed) console.error(`The indexes of ${name} could not be built, so duplicates are possible. Fix this before taking online payments.`);
+    return failed;
+};
+
 export default connectDB;

@@ -19,7 +19,7 @@ const loadProducts = async (isAuthenticated) => {
   return data.products.sort((a, b) => ids.indexOf(b._id) - ids.indexOf(a._id));
 };
 
-const GRID = "grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-3 lg:grid-cols-4 lg:gap-x-6";
+const GRID = "product-grid";
 
 function WishlistContent() {
   const userId = useSelector((state) => state.auth.user?._id);

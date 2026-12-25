@@ -26,6 +26,9 @@ app.use(helmet());
 // SEO files must remain reachable by crawlers and static hosting checks that
 // do not send a browser Origin header.
 app.use("/", seoRouter);
+// These need the unread body
+app.use("/api/v1/payments/webhook", paymentWebhookRouter);
+app.use("/api/v1/whatsapp/webhook", whatsappWebhookRouter);
 // Parse environment origins and trim any accidental whitespaces
 const allowedOrigins = process.env.CORS_ORIGIN 
   ? process.env.CORS_ORIGIN.split(',').map(origin => origin.trim()) 
@@ -49,7 +52,7 @@ app.use(cors({
 }));
 
 // Orders and products can be long: many lines, measurements and photos
-const LARGE_BODY_PATHS = ["/api/v1/orders", "/api/v1/abandoned-carts", "/api/v1/products"];
+const LARGE_BODY_PATHS = ["/api/v1/orders", "/api/v1/abandoned-carts", "/api/v1/products", "/api/v1/admin/blog"];
 const parseJson = express.json({ limit: "16kb" });
 const parseLargeJson = express.json({ limit: "256kb" });
 app.use((req, res, next) =>
@@ -104,6 +107,9 @@ import reviewRouter from "./modules/reviews/review.routes.js";
 import stockAlertRouter from "./modules/stockAlerts/stockAlert.routes.js";
 import abandonedCartRouter from "./modules/abandonedCarts/abandonedCart.routes.js";
 import settingsRouter from "./modules/settings/settings.routes.js";
+import blogRouter from "./modules/blog/routes/blog.routes.js";
+import paymentRouter, { paymentWebhookRouter } from "./modules/payments/routes/payment.routes.js";
+import whatsappWebhookRouter from "./modules/whatsapp/whatsapp.routes.js";
 import seoRouter from "./modules/seo/seo.routes.js";
 
 // Routes Declaration
@@ -126,6 +132,8 @@ app.use(`${API_PREFIX}/bundles`, bundleRouter);
 app.use(`${API_PREFIX}/reviews`, reviewRouter);
 app.use(`${API_PREFIX}/stock-alerts`, stockAlertRouter);
 app.use(`${API_PREFIX}/abandoned-carts`, abandonedCartRouter);
+app.use(`${API_PREFIX}/payments`, paymentRouter);
+app.use(`${API_PREFIX}/blog`, blogRouter);
 
 // Unknown API addresses answer in JSON, like every other error
 app.use("/api", (req, res, next) => next(new ApiError(404, "This API endpoint does not exist")));

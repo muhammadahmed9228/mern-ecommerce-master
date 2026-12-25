@@ -8,20 +8,18 @@ import { Order, ORDER_STATUSES } from "./order.model.js";
 import { parseOrderInput } from "./order.input.js";
 import { matchesCustomer, toCustomerOrder, toTrackingView } from "./order.tracking.js";
 import { Product } from "../products/product.model.js";
-import {
-    sendOrderConfirmationEmail,
-    sendAdminNewOrderNotification,
-    sendOrderStatusEmail
-} from "../../services/email.service.js";
+import { announceNewOrder, changeOrderStatus } from "./order.status.js";
+import { takeStock } from "./order.stock.js";
+import { notifyOrderDispatched } from "../../services/whatsapp.service.js";
 import { assertHuman } from "../../services/turnstile.service.js";
 import { MAX_MEASUREMENT_LENGTH, pickMeasurements } from "../../utils/measurements.js";
 import { markCartsRecovered } from "../abandonedCarts/abandonedCart.service.js";
 import { applyBundles } from "../bundles/bundle.service.js";
 import { getGiftLine } from "../settings/freeGift.service.js";
-import { notifyBackInStock } from "../stockAlerts/stockAlert.service.js";
+import { assertCanPayOnline } from "../payments/services/payment.service.js";
 import { formatMoney, getUnitPrice, roundMoney } from "../../utils/money.js";
 import { normalizeCouponCode, validateCoupon } from "../coupons/coupon.service.js";
-import { assertFeatureEnabled, getStoreSettings } from "../settings/settings.service.js";
+import { assertFeatureEnabled, getStoreSettings, isFeatureEnabled } from "../settings/settings.service.js";
 import { getShippingOption, qualifiesForFreeShipping, getShippingOptions as listShippingOptions } from "./shipping.config.js";
 import { getStoreCode } from "../../config/store.config.js";
 import { getPagination } from "../../utils/pagination.js";
@@ -31,49 +29,6 @@ export const getShippingOptions = asyncHandler(async (req, res) => {
 });
 
 const isSame = (first, second) => Math.abs(first - second) < 0.01;
-
-// Takes an order line out of stock. The filter only matches while enough is
-// left, so concurrent checkouts can't take the same units.
-const takeStock = async (item, session) => {
-    if (item.size === "CUSTOM") {
-        await Product.updateOne({ _id: item.productId }, { $inc: { soldCount: item.quantity } }, { session });
-        return true;
-    }
-    const result = await Product.updateOne(
-        {
-            _id: item.productId,
-            variants: {
-                $elemMatch: {
-                    colorName: item.color,
-                    sizes: { $elemMatch: { sku: item.sku, stock: { $gte: item.quantity } } }
-                }
-            }
-        },
-        {
-            $inc: {
-                "variants.$[v].sizes.$[s].stock": -item.quantity,
-                soldCount: item.quantity
-            }
-        },
-        { session, arrayFilters: [{ "v.colorName": item.color }, { "s.sku": item.sku }] }
-    );
-    return result.modifiedCount === 1;
-};
-
-// Puts a cancelled line back into stock. Matches on the SKU alone, so it still
-// works after a color was renamed. False if the SKU no longer exists.
-const returnStock = async (item, session) => {
-    if (item.size !== "CUSTOM") {
-        const { matchedCount } = await Product.updateOne(
-            { _id: item.productId, "variants.sizes.sku": item.sku },
-            { $inc: { "variants.$[].sizes.$[s].stock": item.quantity, soldCount: -item.quantity } },
-            { session, arrayFilters: [{ "s.sku": item.sku }] }
-        );
-        if (matchedCount) return true;
-    }
-    await Product.updateOne({ _id: item.productId }, { $inc: { soldCount: -item.quantity } }, { session });
-    return item.size === "CUSTOM";
-};
 
 const getCustomMeasurements = (product, submitted) => {
     const measurements = pickMeasurements(product, submitted);
@@ -116,6 +71,8 @@ export const createOrder = asyncHandler(async (req, res) => {
     // Return an already-created order before re-validating a one-time Turnstile
     // token. This makes safe client retries possible after a network timeout.
     if (await sendExistingOrder()) return;
+
+    if (paymentMethod === "ONLINE") await assertCanPayOnline(req.user);
 
     await assertHuman(req.body.turnstileToken);
 
@@ -227,6 +184,10 @@ export const createOrder = asyncHandler(async (req, res) => {
     const paymentDiscount = paymentMethod === "BANK_TRANSFER" ? bankTransferDiscount : 0;
     const total = roundMoney(Math.max(0, cartAmount - couponDiscount - paymentDiscount) + shippingCost);
 
+    if (paymentMethod === "ONLINE" && total <= 0) {
+        throw new ApiError(400, "There is nothing to pay for this order. Please choose another payment method.");
+    }
+
     // Nobody is charged an amount they weren't shown
     if (input.expectedTotal !== null && !isSame(total, input.expectedTotal)) {
         throw new ApiError(
@@ -238,6 +199,8 @@ export const createOrder = asyncHandler(async (req, res) => {
 
     // 2. Stock and order are saved together or not at all
     const orderNumber = `${getStoreCode()}-${Date.now().toString().slice(-6)}-${randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+    // Consent is only recorded where the customer could give it
+    const whatsappOptIn = input.whatsappOptIn && await isFeatureEnabled("whatsappNotifications");
     let order;
 
     try {
@@ -271,6 +234,7 @@ export const createOrder = asyncHandler(async (req, res) => {
                 },
                 coupon: appliedCoupon,
                 paymentMethod,
+                whatsappOptIn,
                 termsAccepted: true,
                 termsAcceptedAt: new Date()
             }], { session });
@@ -286,10 +250,8 @@ export const createOrder = asyncHandler(async (req, res) => {
 
     await markCartsRecovered(order.customerInfo);
 
-    // Not awaited, so the customer doesn't wait for the email service. Failures
-    // are logged there.
-    sendOrderConfirmationEmail(order);
-    sendAdminNewOrderNotification(order);
+    // Online orders are announced once the payment is verified
+    if (paymentMethod !== "ONLINE") announceNewOrder(order);
 
     return res.status(201).json(new ApiResponse(201, toCustomerOrder(order), "Order placed successfully"));
 });
@@ -393,48 +355,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid status provided");
     }
 
-    const session = await mongoose.startSession();
-    let order;
-    let stockNotReturned = [];
-    let statusChanged = false;
-
-    try {
-        await session.withTransaction(async () => {
-            stockNotReturned = [];
-            order = await Order.findById(req.params.id).session(session);
-
-            if (!order) throw new ApiError(404, "Order not found");
-
-            if (["Delivered", "Cancelled"].includes(order.status) && order.status !== status) {
-                throw new ApiError(400, `Cannot change a ${order.status.toLowerCase()} order status`);
-            }
-
-            if (status === "Cancelled" && !order.inventoryRestoredAt) {
-                for (const item of order.items) {
-                    if (!(await returnStock(item, session))) stockNotReturned.push(`${item.name} (${item.color}, ${item.size})`);
-                }
-                order.inventoryRestoredAt = new Date();
-            }
-
-            statusChanged = order.status !== status;
-            order.status = status;
-            order.fulfillment = order.fulfillment || {};
-            if (status === "Shipped" && !order.fulfillment?.shippedAt) {
-                order.fulfillment.shippedAt = new Date();
-            }
-            if (status === "Delivered" && !order.fulfillment?.deliveredAt) {
-                order.fulfillment.deliveredAt = new Date();
-            }
-            await order.save({ session });
-        });
-    } finally {
-        await session.endSession();
-    }
-
-    if (status === "Cancelled") notifyBackInStock(order.items.map((item) => item.productId));
-
-    // Saving the same status again shouldn't email the customer again
-    if (statusChanged) await sendOrderStatusEmail(order);
+    const { order, stockNotReturned } = await changeOrderStatus(req.params.id, status);
     // Lists the items whose size was renamed or removed since the order
     return res.status(200).json(new ApiResponse(200, { ...order.toJSON(), stockNotReturned }, "Order status updated successfully"));
 });
@@ -459,14 +380,17 @@ export const updateOrderFulfillment = asyncHandler(async (req, res) => {
         deliveredAt: parseDate(deliveredAt, "delivered date")
     };
     await order.save();
+    notifyOrderDispatched(order); // Waits for a tracking number, which may only be entered now
     return res.status(200).json(new ApiResponse(200, order, "Fulfillment details updated successfully"));
 });
 
 export const deleteOrder = asyncHandler(async (req, res) => {
     // Cancelling is what returns the stock, and delivered orders are kept as records
-    const order = await Order.findOneAndDelete({ _id: req.params.id, status: "Cancelled" });
+    const order = await Order.findOneAndDelete({ _id: req.params.id, status: "Cancelled", paymentStatus: { $ne: "paid" } });
     if (!order) {
-        if (!(await Order.exists({ _id: req.params.id }))) throw new ApiError(404, "Order not found");
+        const existing = await Order.findById(req.params.id).select("paymentStatus").lean();
+        if (!existing) throw new ApiError(404, "Order not found");
+        if (existing.paymentStatus === "paid") throw new ApiError(409, "This order was paid online. Refund the payment before deleting it.");
         throw new ApiError(409, "Only cancelled orders can be deleted. Cancel this order first.");
     }
 

@@ -167,6 +167,9 @@ export const changeCurrentPassword = asyncHandler(async (req, res) => {
     }
 
     user.password = newPassword;
+    // A link that was sent before could undo this change
+    user.forgotPasswordToken = undefined;
+    user.forgotPasswordExpiry = undefined;
     user.refreshToken = undefined;
     user.refreshTokenHash = undefined;
     user.tokenVersion = (user.tokenVersion ?? 0) + 1;

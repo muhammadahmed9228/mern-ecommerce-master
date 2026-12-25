@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import useFeature from "../../settings/hooks/useFeature";
 import { getLookbooksApi } from "../api/lookbooksApi";
 import HotspotPopover from "./HotspotPopover";
+import { revealOnScroll } from "../../../utils/reveal";
 
 function LookbookImage({ lookbook }) {
   const [openId, setOpenId] = useState(null);
+  // Holds a photo-sized space until the picture arrives, so the page doesn't jump
+  const [isLoaded, setIsLoaded] = useState(false);
   const triggerRef = useRef(null);
 
   useEffect(() => {
@@ -29,7 +32,14 @@ function LookbookImage({ lookbook }) {
   return (
     // Shrinks to fit the image, so the pin percentages are always relative to it
     <div className="relative mx-auto w-fit">
-      <img src={lookbook.imageUrl} alt={lookbook.title} loading="lazy" className="block max-h-[85vh] max-w-full" />
+      <img
+        src={lookbook.imageUrl}
+        alt={lookbook.title}
+        loading="lazy"
+        className="lookbook__image"
+        data-loaded={isLoaded}
+        onLoad={() => setIsLoaded(true)}
+      />
       {lookbook.hotspots.map((hotspot) => {
         const isOpen = hotspot._id === openId;
         return (
@@ -80,18 +90,18 @@ function LookbookContent({ className }) {
   const current = lookbooks.find((lookbook) => lookbook._id === selectedId) || lookbooks[0];
 
   return (
-    <section aria-label="Shop the look" className={className}>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-4 md:mb-7">
-        <h2 className="text-3xl font-medium text-brand-dark md:text-4xl">{current.title}</h2>
+    <section aria-label="Shop the look" className={`lookbook ${className}`} ref={revealOnScroll}>
+      <div className="section-head">
+        <h2 className="section-title">{current.title}</h2>
         {lookbooks.length > 1 && (
-          <div role="group" aria-label="Choose a look" className="no-scrollbar flex max-w-full gap-6 overflow-x-auto">
+          <div role="group" aria-label="Choose a look" className="lookbook__tabs no-scrollbar">
             {lookbooks.map((lookbook) => (
               <button
                 key={lookbook._id}
                 type="button"
                 onClick={() => setSelectedId(lookbook._id)}
                 aria-pressed={lookbook === current}
-                className={`shrink-0 cursor-pointer border-b py-2 text-sm transition-colors ${lookbook === current ? "border-brand-dark text-brand-dark" : "border-transparent text-neutral-600 hover:text-brand-dark"}`}
+                className="lookbook__tab"
               >
                 {lookbook.title}
               </button>
@@ -99,7 +109,9 @@ function LookbookContent({ className }) {
           </div>
         )}
       </div>
-      <LookbookImage key={current._id} lookbook={current} />
+      <div className="lookbook__stage">
+        <LookbookImage key={current._id} lookbook={current} />
+      </div>
     </section>
   );
 }

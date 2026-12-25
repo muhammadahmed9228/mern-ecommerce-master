@@ -9,6 +9,7 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const categories = useCategories();
   const bundlesEnabled = useFeature("bundleBuilder");
+  const journalEnabled = useFeature("blog");
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
 
@@ -62,16 +63,18 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
   };
 
   return (
-    <div className="relative z-[70] overflow-visible border-b border-brand-secondary/60 bg-brand-background">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-12 flex items-center justify-between overflow-visible no-scrollbar">
-        <div className="relative flex-shrink-0 z-[80]" ref={dropdownRef}>
+    <nav aria-label="Shop" className="site-nav">
+      <div className="page-width site-nav__inner">
+        <div className="relative z-[80] shrink-0" ref={dropdownRef}>
           <button
+            type="button"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex cursor-pointer items-center gap-2 py-2 text-xs font-semibold tracking-[0.16em] text-brand-dark hover:text-brand-primary"
+            aria-expanded={isDropdownOpen}
+            className="site-nav__link"
           >
-            {categories.length > 0 ? "SHOP" : "SHOP BY COLLECTION"}
+            {categories.length > 0 ? "Shop" : "Shop by collection"}
             <svg
-              className={`w-4 h-4 cursor-pointer transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
+              className={`w-4 h-4 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -86,21 +89,20 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute top-full left-0 mt-1 w-56 bg-white border border-neutral-200 shadow-xl rounded-md max-h-[70vh] overflow-y-auto z-[999] animate-fade-in-up">
+            <div className="site-nav__menu">
               {categories.length > 0 && (
                 <>
-                  <p className="px-4 pb-1 pt-3 text-xs text-neutral-500">Categories</p>
+                  <p>Categories</p>
                   {categories.map((category) => (
                     <Link
                       key={category._id}
                       to={`/category/${category.slug}`}
                       onClick={() => setIsDropdownOpen(false)}
-                      className="block px-4 py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50 hover:text-neutral-900"
                     >
                       {category.name}
                     </Link>
                   ))}
-                  <p className="mt-2 border-t border-neutral-200 px-4 pb-1 pt-3 text-xs text-neutral-500">Collections</p>
+                  <p>Collections</p>
                 </>
               )}
               {collections.length > 0 ? (
@@ -109,49 +111,50 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
                     key={col._id}
                     to={`/collections/${col.slug}`}
                     onClick={() => setIsDropdownOpen(false)}
-                    className="block px-4 py-3 text-sm font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 border-b border-neutral-50 transition"
                   >
                     {col.name}
                   </Link>
                 ))
               ) : (
-                <div className="px-4 py-3 text-sm text-neutral-500">
-                  No collections available
-                </div>
+                <p>No collections available</p>
               )}
               <Link
                 to="/products"
                 onClick={() => setIsDropdownOpen(false)}
-                className="block px-4 py-3 text-sm font-bold text-black bg-neutral-100 hover:bg-neutral-200 transition"
               >
-                View All Products &rarr;
+                View All Products
               </Link>
             </div>
           )}
         </div>
 
         {/* Right Side: Quick links and mobile close button if search is open */}
-        <div className="flex items-center space-x-6 ml-6 flex-shrink-0">
+        <div className="site-nav__links">
           {bundlesEnabled && (
-            <Link to="/bundles" className="text-xs font-semibold uppercase tracking-wider text-neutral-500 transition hover:text-black">
+            <Link to="/bundles" className="site-nav__link">
               Bundles
+            </Link>
+          )}
+          {journalEnabled && (
+            <Link to="/journal" className="site-nav__link">
+              Journal
             </Link>
           )}
           <button
             onClick={() => handleSortClick("createdAt")}
-            className="text-xs font-semibold cursor-pointer text-neutral-500 hover:text-black tracking-wider uppercase transition"
+            className="site-nav__link"
           >
             New Arrivals
           </button>
           <button
             onClick={() => handleSortClick("bestselling")}
-            className="text-xs font-semibold cursor-pointer text-neutral-500 hover:text-black tracking-wider uppercase transition"
+            className="site-nav__link"
           >
             Bestsellers
           </button>
           <button
             onClick={() => handleSortClick("featured")}
-            className="text-xs font-semibold cursor-pointer text-neutral-500 hover:text-black tracking-wider uppercase transition"
+            className="site-nav__link"
           >
             Featured
           </button>
@@ -180,6 +183,6 @@ export default function SecondaryNavbar({ isMobileSearchOpen = false, onCloseSea
           )}
         </div>
       </div>
-    </div>
+    </nav>
   );
 }

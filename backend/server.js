@@ -1,6 +1,6 @@
 import "dotenv/config";
 import mongoose from "mongoose";
-import connectDB, { checkTransactionSupport } from "./src/config/db.js";
+import connectDB, { checkTransactionSupport, checkUniqueIndexes } from "./src/config/db.js";
 import { checkConfig } from "./src/config/startupCheck.js";
 import { createShutdown } from "./src/utils/shutdown.js";
 
@@ -16,7 +16,9 @@ const startServer = async () => {
         const { app } = await import("./src/app.js");
         const { fillFinalPrices } = await import("./src/modules/products/product.model.js");
         await fillFinalPrices();
+        await checkUniqueIndexes(["PaymentTransaction", "PaymentEvent", "WhatsAppMessage"]);
         const { startAbandonedCartJob } = await import("./src/jobs/abandonedCart.job.js");
+        const { startUnpaidOrdersJob } = await import("./src/jobs/unpaidOrders.job.js");
 
         const server = app.listen(PORT, (error) => {
             if (error) {
@@ -28,7 +30,7 @@ const startServer = async () => {
 
         const shutdown = createShutdown({
             server,
-            jobs: [startAbandonedCartJob()],
+            jobs: [startAbandonedCartJob(), startUnpaidOrdersJob()],
             disconnect: () => mongoose.disconnect()
         });
         // Hosts send SIGTERM before a deploy or restart; SIGINT is Ctrl+C

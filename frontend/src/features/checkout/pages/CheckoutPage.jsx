@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useSelector, useDispatch } from "react-redux";
-import { Link, useNavigate, Navigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, Navigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { applyCoupon, clearCart, refreshPrices, removeCoupon, removeFromCart, toggleCart } from "../../cart/cartSlice";
 import GiftLine from "../../cart/components/GiftLine";
@@ -21,6 +21,8 @@ import { clearCheckoutId } from "../../abandonedCart/checkoutId";
 import useSaveAbandonedCart from "../../abandonedCart/hooks/useSaveAbandonedCart";
 import ChargeNote from "../../currency/components/ChargeNote";
 import useCurrency from "../../currency/hooks/useCurrency";
+import { getCheckoutUrl } from "../../payments/checkoutUrl";
+import { savePendingPurchase } from "../../../utils/purchaseTracking";
 import { getCheckoutTotal, getCouponDiscount } from "../checkoutTotals";
 import AddressFields from "../components/AddressFields";
 import CheckoutField from "../components/CheckoutField";
@@ -50,7 +52,10 @@ export default function CheckoutPage() {
   const coupon = couponsEnabled ? savedCoupon : null;
   const remindersEnabled = useFeature("abandonedCart");
   const bankTransferDiscount = useSelector((state) => state.settings.bankTransferDiscount);
+  const onlinePaymentAvailable = useSelector((state) => state.settings.onlinePaymentAvailable);
+  const whatsappEnabled = useFeature("whatsappNotifications");
   const { user, isAuthenticated } = useSelector((state) => state.auth);
+  const location = useLocation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { formatPrice } = useCurrency();
@@ -82,6 +87,7 @@ export default function CheckoutPage() {
       phone: "",
     },
     notes: "",
+    whatsappOptIn: false,
     termsAccepted: false,
   });
   const [prefilledUser, setPrefilledUser] = useState(null);
@@ -149,7 +155,10 @@ export default function CheckoutPage() {
   const shippingCost = hasFreeShipping ? 0 : shippingOption?.cost ?? 0;
   const shippingLabel = hasFreeShipping ? "Free" : formatPrice(shippingCost);
   
-  const paymentDiscount = formData.paymentMethod === "BANK_TRANSFER" ? bankTransferDiscount : 0;
+  // Online payment can be switched off while the page is open
+  const paymentMethod = formData.paymentMethod === "ONLINE" && !onlinePaymentAvailable ? "COD" : formData.paymentMethod;
+  const isPayingOnline = paymentMethod === "ONLINE";
+  const paymentDiscount = paymentMethod === "BANK_TRANSFER" ? bankTransferDiscount : 0;
   const total = getCheckoutTotal({ cartAmount, couponDiscount: discount, paymentDiscount, shippingCost });
 
   // The server refused the order because its total differs. Takes over its
@@ -271,6 +280,10 @@ export default function CheckoutPage() {
       toast.error("Shipping options are still loading. Please try again shortly.");
       return;
     }
+    if (isPayingOnline && !isAuthenticated) {
+      toast.error("Please sign in to pay online, or choose another payment method.");
+      return;
+    }
     if (!turnstile.token) {
       toast.error("Please complete the security check.");
       return;
@@ -312,7 +325,8 @@ export default function CheckoutPage() {
       turnstileToken: turnstile.token,
       couponCode: couponApplies ? coupon.code : null,
       expectedTotal: total,
-      paymentMethod: formData.paymentMethod,
+      paymentMethod,
+      whatsappOptIn: whatsappEnabled && formData.whatsappOptIn,
       termsAccepted: formData.termsAccepted,
       idempotencyKey: idempotencyKeyRef.current,
     };
@@ -323,21 +337,31 @@ export default function CheckoutPage() {
   setIsSuccess(true); // 1. Bypass the empty cart redirect
   dispatch(clearCart()); // 2. Clear the cart safely
   clearCheckoutId();
-  toast.success("Order placed successfully!");
-  
+
   const { orderNumber, pricing, coupon: usedCoupon, items: orderedItems } = response.data;
-  navigate("/order-success", {
-    state: {
-      orderNumber,
-      purchase: {
-        orderId: orderNumber,
-        total: pricing.total,
-        shipping: pricing.shippingCost,
-        coupon: usedCoupon?.code,
-        items: toTrackedItems(orderedItems.filter((item) => !item.isGift)),
-      },
-    },
-  });
+  const purchase = {
+    orderId: orderNumber,
+    total: pricing.total,
+    shipping: pricing.shippingCost,
+    coupon: usedCoupon?.code,
+    items: toTrackedItems(orderedItems.filter((item) => !item.isGift)),
+  };
+
+  if (isPayingOnline) {
+    savePendingPurchase(purchase);
+    const checkoutUrl = await getCheckoutUrl(orderNumber).catch((error) => {
+      toast.error(error.message || "The payment page couldn't be opened.");
+    });
+    // Takes the checkout's place, so "Back" on the payment page leads to the
+    // order's payment status. If the page couldn't be opened, it can be tried
+    // again there.
+    navigate(`/payment/return/${orderNumber}`, { replace: true });
+    if (checkoutUrl) window.location.assign(checkoutUrl);
+    return;
+  }
+
+  toast.success("Order placed successfully!");
+  navigate("/order-success", { state: { orderNumber, purchase } });
 } catch (error) {
   turnstile.reset();
   const current = error.statusCode === 409 ? error.data?.errors?.[0] : null;
@@ -416,6 +440,12 @@ export default function CheckoutPage() {
                 onChange={handleChange}
                 phoneRequired
               />
+              {whatsappEnabled && (
+                <label className="mt-4 flex items-start gap-3 text-sm text-neutral-700">
+                  <input type="checkbox" name="whatsappOptIn" checked={formData.whatsappOptIn} onChange={handleChange} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-dark" />
+                  <span>Receive order updates on WhatsApp.</span>
+                </label>
+              )}
             </div>
 
             {/* Shipping method */}
@@ -436,11 +466,27 @@ export default function CheckoutPage() {
               <p className="text-xs text-neutral-500 mb-4">All transactions are secure and encrypted.</p>
               
               <div role="radiogroup" aria-labelledby="payment-heading" className="bg-white border border-neutral-200 rounded-md overflow-hidden">
-                <label className={`flex items-center space-x-3 p-4 border-b border-neutral-200 cursor-pointer ${formData.paymentMethod === 'COD' ? 'bg-neutral-50/50' : ''}`}>
-                  <input type="radio" name="paymentMethod" value="COD" checked={formData.paymentMethod === 'COD'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
+                <label className={`flex items-center space-x-3 p-4 border-b border-neutral-200 cursor-pointer ${paymentMethod === 'COD' ? 'bg-neutral-50/50' : ''}`}>
+                  <input type="radio" name="paymentMethod" value="COD" checked={paymentMethod === 'COD'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
                   <span className="font-medium text-sm">Cash on Delivery (COD)</span>
                 </label>
                 
+                {onlinePaymentAvailable && (
+                  <div className="border-b border-neutral-200 last:border-b-0">
+                    <label className={`flex items-center space-x-3 p-4 cursor-pointer ${isPayingOnline ? "bg-neutral-50/50" : ""}`}>
+                      <input type="radio" name="paymentMethod" value="ONLINE" checked={isPayingOnline} onChange={handleChange} aria-describedby={isPayingOnline ? "online-payment-info" : undefined} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
+                      <span className="font-medium text-sm">Online Payment (Card / Wallet)</span>
+                    </label>
+                    {isPayingOnline && (
+                      <p id="online-payment-info" className="border-t border-neutral-200 bg-neutral-50 p-5 text-sm leading-relaxed text-neutral-700">
+                        {isAuthenticated
+                          ? "After you place the order, you'll go to our payment partner's secure page to pay. We never see your card details."
+                          : <>Online payments need an account, so you can follow your payment. <Link to="/login" state={{ from: location }} className="font-semibold text-brand-dark underline underline-offset-2 hover:text-brand-primary">Sign in</Link> to continue, or choose another payment method.</>}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {bankTransfer.accountNumber && <div className="flex flex-col">
                   <label className={`flex items-center space-x-3 p-4 cursor-pointer ${formData.paymentMethod === 'BANK_TRANSFER' ? 'bg-blue-50 border-b border-blue-100' : ''}`}>
                     <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={formData.paymentMethod === 'BANK_TRANSFER'} onChange={handleChange} className="w-4 h-4 text-brand-primary focus:ring-brand-primary" />
@@ -712,7 +758,7 @@ export default function CheckoutPage() {
             )}
 
             <button type="submit" disabled={submitting} className="w-full bg-brand-dark text-white py-4 rounded-md hover:bg-brand-primary transition font-bold text-lg disabled:opacity-50">
-              {submitting ? "Processing Order..." : "Complete order"}
+              {submitting ? "Processing Order..." : isPayingOnline ? "Continue to payment" : "Complete order"}
             </button>
           </form>
         </div>

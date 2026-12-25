@@ -1,11 +1,10 @@
-@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600&display=swap");
 @import "tailwindcss";
+@import "./storefront.css" layer(components);
 
 /*
- * THEME: change a client's colors and fonts here only.
  * Tailwind v4 reads these variables directly (there is no tailwind.config.js),
  * e.g. --color-brand-primary becomes bg-brand-primary, text-brand-primary, etc.
- * When changing fonts, also update the Google Fonts @import above.
+ * The values here are the admin's. The storefront's are in the presets below.
  */
 @theme static {
   --color-brand-primary: #9b7b55;    /* buttons, links, accents */
@@ -13,8 +12,197 @@
   --color-brand-background: #f7f3ec; /* page background */
   --color-brand-dark: #30251e;       /* headings, footer, admin sidebar */
   --color-brand-text: #1f1b18;       /* body text */
+  --font-serif: "Cormorant Garamond", Georgia, serif; /* headings */
+  --font-sans: "DM Sans", sans-serif;                 /* everything else */
+}
+
+/*
+ * DESIGN PRESETS: one block each. To brand a client, edit the block of the
+ * preset they use (VITE_STORE_THEME, or themePreset in config/storeConfig.js).
+ * Layouts that differ per preset are in src/storefront.css. When changing a
+ * font, also update the Google Fonts link in index.html.
+ * Keep text at a contrast of 4.5:1 or more: brand-primary, brand-text and the
+ * neutrals on brand-background, and the band and footer colors on each other.
+ */
+
+/* The grays that pages use directly follow the preset as well */
+[data-theme] {
+  --color-neutral-50: color-mix(in srgb, var(--surface) 45%, #ffffff);
+  --color-neutral-100: var(--surface);
+  --color-neutral-200: var(--line);
+  --color-neutral-300: var(--color-brand-secondary);
+  --color-neutral-700: var(--color-brand-text);
+  --color-neutral-800: var(--color-brand-primary);
+  --color-neutral-900: var(--color-brand-dark);
+}
+
+/* Standard: clean and minimal. One sans-serif, neutral grays, soft corners. */
+[data-theme="standard"] {
+  /* Colors */
+  --color-brand-primary: #46556b;
+  --color-brand-secondary: #d9dde3;
+  --color-brand-background: #ffffff;
+  --color-brand-dark: #15181d;
+  --color-brand-text: #262a31;
+  --color-neutral-400: #6b7380;
+  --color-neutral-500: #5e6673;
+  --color-neutral-600: #4b525e;
+  --surface: #f4f5f7;
+  --surface-card: #ffffff;
+  --line: #e3e6ea;
+  --band: #15181d;
+  --on-band: #ffffff;
+  --on-band-muted: #c5cad3;
+  --footer: #f4f5f7;
+  --on-footer: #15181d;
+  --on-footer-muted: #525a67;
+  --footer-line: #dcdfe5;
+
+  /* Type */
+  --font-serif: "Instrument Sans", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --display-size: clamp(2.125rem, 1.4rem + 2.6vw, 3.5rem);
+  --title-size: clamp(1.5rem, 1.3rem + 0.7vw, 1.875rem);
+  --subtitle-size: 1.125rem;
+  --heading-weight: 600;
+  --heading-tracking: -0.022em;
+  --heading-leading: 1.12;
+
+  /* Layout */
+  --page-width: 80rem;
+  --page-gutter: clamp(1rem, 4vw, 2rem);
+  --section-gap: clamp(3rem, 5vw, 4.5rem);
+  --grid-gap: clamp(0.75rem, 1.6vw, 1.25rem);
+  --grid-row-gap: var(--grid-gap);
+
+  /* Shape and depth */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --button-radius: 0.5rem;
+  --field-radius: 0.5rem;
+  --shadow-panel: 0 8px 24px rgb(21 24 29 / 0.1);
+
+  /* Product cards and images */
+  --card-ratio: 4 / 5;
+  --card-name-size: 0.9375rem;
+  --card-name-weight: 500;
+  --image-zoom: 1;
+  --image-duration: 300ms;
+}
+
+/* Pro: premium editorial. Serif display, warm paper, large pictures, square edges. */
+[data-theme="pro"] {
+  /* Colors */
+  --color-brand-primary: #7b5b38;
+  --color-brand-secondary: #ddd1c2;
+  --color-brand-background: #fdfcfa;
+  --color-brand-dark: #2b211b;
+  --color-brand-text: #2f2823;
+  --color-neutral-400: #7a6e64;
+  --color-neutral-500: #6d6157;
+  --color-neutral-600: #574c43;
+  --surface: #f3ede4;
+  --surface-card: transparent;
+  --line: #e5dbce;
+  --band: #2b211b;
+  --on-band: #fbf7f0;
+  --on-band-muted: #d3c5b5;
+  --footer: #f3ede4;
+  --on-footer: #2b211b;
+  --on-footer-muted: #5f5349;
+  --footer-line: #d9ccbb;
+
+  /* Type */
   --font-serif: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "DM Sans", sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --display-size: clamp(2.875rem, 1.45rem + 4vw, 5.875rem);
+  --title-size: clamp(2.125rem, 1.65rem + 1.8vw, 3.25rem);
+  --subtitle-size: 1.5rem;
+  --heading-weight: 500;
+  --heading-tracking: -0.02em;
+  --heading-leading: 0.98;
+
+  /* Layout */
+  --page-width: 92rem;
+  --page-gutter: clamp(1.25rem, 3.6vw, 3.5rem);
+  --section-gap: clamp(3.5rem, 6.4vw, 6.25rem);
+  --grid-gap: clamp(0.875rem, 1.6vw, 1.5rem);
+  --grid-row-gap: clamp(1.75rem, 3.2vw, 3rem);
+
+  /* Shape and depth */
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --button-radius: 0;
+  --field-radius: 0;
+  --shadow-panel: 0 20px 50px rgb(43 33 27 / 0.12);
+
+  /* Product cards and images */
+  --card-ratio: 3 / 4;
+  --card-name-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5625rem);
+  --card-name-weight: 600;
+  --image-zoom: 1.035;
+  --image-duration: 1100ms;
+}
+
+/* Enterprise: high-end flagship. Wide grotesque, deep green bands, a ruled grid. */
+[data-theme="enterprise"] {
+  /* Colors */
+  --color-brand-primary: #1f6049;
+  --color-brand-secondary: #c2ccc5;
+  --color-brand-background: #eff2ef;
+  --color-brand-dark: #10231b;
+  --color-brand-text: #1c2b24;
+  --color-neutral-400: #5d6c64;
+  --color-neutral-500: #52615a;
+  --color-neutral-600: #42504a;
+  --surface: #dfe6e1;
+  --surface-card: #fafbfa;
+  --line: #c9d2cc;
+  --band: #10281f;
+  --on-band: #f0f5f1;
+  --on-band-muted: #b4cabd;
+  --footer: #10281f;
+  --on-footer: #f0f5f1;
+  --on-footer-muted: #b4cabd;
+  --footer-line: #2f4a3f;
+
+  /* Type */
+  --font-serif: "Mona Sans", system-ui, sans-serif;
+  --font-sans: "Mona Sans", system-ui, sans-serif;
+  --display-size: clamp(2.75rem, 1rem + 6.8vw, 7.75rem);
+  --title-size: clamp(1.875rem, 1.45rem + 1.5vw, 3rem);
+  --subtitle-size: 1.25rem;
+  --heading-weight: 550;
+  --heading-tracking: -0.036em;
+  --heading-leading: 1.04;
+
+  /* Layout */
+  --page-width: 96rem;
+  --page-gutter: clamp(1rem, 3.4vw, 3.5rem);
+  --section-gap: clamp(3.5rem, 6vw, 6rem);
+  --grid-gap: 1px;
+  --grid-row-gap: 1px;
+
+  /* Shape and depth */
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.25rem;
+  --button-radius: 999px;
+  --field-radius: 0.25rem;
+  --shadow-panel: 0 24px 60px rgb(16 40 31 / 0.2);
+
+  /* Product cards and images */
+  --card-ratio: 4 / 5;
+  --card-name-size: 1rem;
+  --card-name-weight: 550;
+  --image-zoom: 1.045;
+  --image-duration: 900ms;
+}
+/* Mona Sans slashes its zeros when the digits have equal widths */
+[data-theme="enterprise"] .tabular-nums {
+  font-variant-numeric: normal;
 }
 
 @layer base {
@@ -44,7 +232,88 @@
   h6 {
     @apply font-serif;
   }
+
+  /* Small headings are labels, which a display font makes hard to read */
+  [data-theme] :is(h2, h3, h4)[class*="text-sm"] {
+    font-family: var(--font-sans);
+  }
+
+  /* Storefront only: gives every page the preset's corners and focus ring. A
+     utility class such as rounded-full on the element still wins. */
+  [data-theme] :where(input, select, textarea):not([type="checkbox"], [type="radio"], [class~="border-b"], [class*="rounded-l"]) {
+    border-radius: var(--field-radius);
+  }
+  [data-theme] :where(button, a[class*="px-"][class*="py-"]):not([class~="border-b"], [class*="rounded-r"], :has(img)) {
+    border-radius: var(--button-radius);
+  }
+  [data-theme] :focus-visible {
+    outline: 2px solid var(--color-brand-dark);
+    outline-offset: 2px;
+  }
 }
+
+/* Journal articles, on the site and in the admin's editor */
+.article-content {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.article-content > * + * {
+  margin-top: 1.25em;
+}
+.article-content :is(h2, h3, h4) {
+  color: var(--color-brand-dark);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.article-content h2 {
+  margin-top: 1.6em;
+  font-size: 1.875rem;
+}
+.article-content :is(h3, h4) {
+  margin-top: 1.5em;
+  font-size: 1.5rem;
+}
+.article-content > :first-child {
+  margin-top: 0;
+}
+.article-content ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.article-content ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.article-content li + li {
+  margin-top: 0.4em;
+}
+.article-content a {
+  color: var(--color-brand-dark);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.article-content blockquote {
+  border-left: 2px solid var(--color-brand-primary);
+  padding-left: 1.25em;
+  font-family: var(--font-serif);
+  font-size: 1.4rem;
+  line-height: 1.45;
+}
+.article-content img {
+  height: auto;
+  max-width: 100%;
+}
+.article-content hr {
+  border-color: var(--color-brand-secondary);
+}
+.article-content pre {
+  overflow-x: auto;
+  background: color-mix(in srgb, var(--color-brand-secondary) 30%, transparent);
+  padding: 1em;
+  font-size: 0.9rem;
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

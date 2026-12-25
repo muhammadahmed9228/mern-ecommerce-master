@@ -72,6 +72,15 @@ export const sendAdminNewOrderNotification = async (order) => {
     }));
 };
 
+export const sendAdminPaymentAlert = async (orderNumber, message) => {
+    const adminEmail = process.env.ADMIN_EMAIL;
+    if (!adminEmail) return;
+    await sendEmail(adminEmail, () => ({
+        subject: `Check the payment for order #${orderNumber}`,
+        html: `<p>${escapeHtml(message)}</p>`
+    }));
+};
+
 export const sendOrderStatusEmail = async (order) => {
     await sendEmail(order.customerInfo.email, () => ({
         subject: `Update on Order #${order.orderNumber}`,

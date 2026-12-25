@@ -35,6 +35,7 @@ export default function AdminLayout() {
   const lookbooksEnabled = useFeature("shoppableLookbook");
   const bundlesEnabled = useFeature("bundleBuilder");
   const reviewsEnabled = useFeature("photoReviews");
+  const blogEnabled = useFeature("blog");
   const analyticsEnabled = useFeature("advancedAnalytics");
 
   const navItems = [
@@ -181,6 +182,16 @@ export default function AdminLayout() {
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="1" />
           <path d="M15.5 8.5a3 3 0 0 0-6 0c0 2.2 3 5 3 5s3-2.8 3-5ZM12.5 8.5h.01M7 17h10" />
+        </svg>
+      ),
+    },
+    {
+      name: "Journal",
+      path: "/admin/blog",
+      enabled: blogEnabled,
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+          <path d="M5 3h11l3 3v15H5V3Zm3.5 6h7M8.5 13h7M8.5 17h4" />
         </svg>
       ),
     },

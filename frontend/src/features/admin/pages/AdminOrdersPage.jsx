@@ -13,6 +13,11 @@ import { formatPrice } from "../../../utils/formatPrice";
 import useFeature from "../../settings/hooks/useFeature";
 import Modal from "../components/Modal";
 import Pagination from "../components/Pagination";
+import CourierPanel from "../components/CourierPanel";
+import OnlinePaymentPanel from "../components/OnlinePaymentPanel";
+import PaymentBadge from "../components/PaymentBadge";
+import { downloadFile } from "../downloadFile";
+import { getMethodLabel, getStatusLabel } from "../../payments/paymentStatus";
 import ActionIcon from "../components/ActionIcon";
 
 export default function AdminOrdersPage() {
@@ -22,6 +27,7 @@ export default function AdminOrdersPage() {
   const [fulfillmentSaving, setFulfillmentSaving] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const exportEnabled = useFeature("courierExport");
+  const courierEnabled = useFeature("courierBooking");
   const [exporting, setExporting] = useState(false);
 
   // NEW: Pagination & Sorting State
@@ -75,12 +81,8 @@ export default function AdminOrdersPage() {
     try {
       const csv = await exportOrdersApi(filterParams);
       // Browsers drop the byte order mark Excel needs to read names correctly
-      const url = URL.createObjectURL(new Blob(["\uFEFF", csv.replace(/^\uFEFF/, "")], { type: "text/csv;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `orders-${status ? `${status.toLowerCase().replaceAll(" ", "-")}-` : ""}${new Date().toLocaleDateString("en-CA")}.csv`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const file = new Blob(["\uFEFF", csv.replace(/^\uFEFF/, "")], { type: "text/csv;charset=utf-8" });
+      downloadFile(file, `orders-${status ? `${status.toLowerCase().replaceAll(" ", "-")}-` : ""}${new Date().toLocaleDateString("en-CA")}.csv`);
     } catch (error) {
       toast.error(error.message || "Failed to export orders");
     } finally {
@@ -150,14 +152,19 @@ export default function AdminOrdersPage() {
     } : current);
   };
 
+  // After a courier or payment action, which returns the whole order
+  const replaceOrder = (updated) => {
+    setSelectedOrder((current) => (current?._id === updated._id ? updated : current));
+    setOrders((current) => current.map((order) => (order._id === updated._id ? updated : order)));
+  };
+
   const handleFulfillmentSave = async () => {
     if (!selectedOrder) return;
     setFulfillmentSaving(true);
     try {
       const fulfillment = selectedOrder.fulfillment || {};
       const response = await updateOrderFulfillmentApi(selectedOrder._id, fulfillment);
-      setSelectedOrder(response.data);
-      setOrders((current) => current.map((order) => order._id === response.data._id ? response.data : order));
+      replaceOrder(response.data);
       toast.success("Fulfillment details updated");
     } catch (error) {
       toast.error(error.message || "Failed to update fulfillment details");
@@ -339,15 +346,7 @@ export default function AdminOrdersPage() {
                         {formatPrice(order.pricing?.total)}
                       </div>
                       <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
-                        {order.paymentMethod === "BANK_TRANSFER" ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                            Bank{getBankDiscount(order) > 0 && ` (-${formatPrice(getBankDiscount(order))})`}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium">
-                            COD
-                          </span>
-                        )}
+                        <PaymentBadge order={order} />
                         {order.coupon?.code && (
                           <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium border border-emerald-200">
                             Coupon: {order.coupon.code}
@@ -459,6 +458,9 @@ export default function AdminOrdersPage() {
               {selectedOrder.inventoryRestoredAt && ` · Inventory restored on ${new Date(selectedOrder.inventoryRestoredAt).toLocaleString()}`}
             </p>
 
+            {selectedOrder.paymentMethod === "ONLINE" && <OnlinePaymentPanel order={selectedOrder} onChange={replaceOrder} />}
+            {courierEnabled && <CourierPanel key={selectedOrder._id} order={selectedOrder} onChange={replaceOrder} />}
+
             <div className="rounded border border-neutral-200 bg-white p-4">
               <h4 className="mb-3 border-b pb-2 font-bold">Fulfillment</h4>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -562,7 +564,6 @@ export default function AdminOrdersPage() {
             </div>
 
             {(() => {
-              const isBankTransfer = selectedOrder.paymentMethod === "BANK_TRANSFER";
               const bankDiscount = getBankDiscount(selectedOrder);
               const bundleDiscount = selectedOrder.pricing?.bundleDiscount || 0;
               const couponDiscount = selectedOrder.coupon?.discountAmount != null
@@ -578,7 +579,7 @@ export default function AdminOrdersPage() {
                       <span className="text-neutral-400 block mb-1">Payment Method & Status</span>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-white text-sm">
-                          {isBankTransfer ? "Bank Transfer" : selectedOrder.paymentMethod || "COD"}
+                          {getMethodLabel(selectedOrder)}{getStatusLabel(selectedOrder) && `: ${getStatusLabel(selectedOrder).toLowerCase()}`}
                         </span>
                         {bankDiscount > 0 && (
                           <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 font-medium">

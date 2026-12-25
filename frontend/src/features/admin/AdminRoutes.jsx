@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Route, Routes } from "react-router-dom";
 import NotFoundPage from "../../pages/NotFoundPage";
 import AdminRoute from "../auth/components/AdminRoute";
@@ -20,6 +21,9 @@ import AdminSettingsPage from "./pages/AdminSettingsPage";
 import CreateProductPage from "./pages/CreateProductPage";
 import DashboardPage from "./pages/DashboardPage";
 import EditProductPage from "./pages/EditProductPage";
+
+// The text editor is large, and only this page needs it
+const AdminBlogPage = lazy(() => import("./pages/AdminBlogPage"));
 
 // Everything under /admin. App.jsx loads this file only when it is needed, so
 // shoppers don't download the admin panel. Don't import it anywhere else.
@@ -45,6 +49,7 @@ export default function AdminRoutes() {
           <Route path="bundles" element={<AdminBundlesPage />} />
           <Route path="reviews" element={<AdminReviewsPage />} />
           <Route path="lookbooks" element={<AdminLookbooksPage />} />
+          <Route path="blog" element={<Suspense fallback={<div className="py-10 text-center">Loading...</div>}><AdminBlogPage /></Suspense>} />
           <Route path="settings" element={<AdminSettingsPage />} />
         </Route>
       </Route>

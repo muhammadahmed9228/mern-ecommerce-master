@@ -48,8 +48,13 @@ const getLowStock = async () => {
     return { lowStockVariants: result.rows, lowStockCount: result.count[0]?.value || 0 };
 };
 
-// Sales are orders placed in the period, whatever their payment state, without
-// the cancelled ones. Days follow the store's time zone.
+// COD and bank orders count as soon as they are placed, online ones once paid
+const IS_SALE = {
+    status: { $ne: "Cancelled" },
+    $or: [{ paymentMethod: { $ne: "ONLINE" } }, { paymentStatus: "paid" }]
+};
+
+// Sales are orders placed in the period. Days follow the store's time zone.
 export const getAnalytics = async (range, now = new Date()) => {
     const timeZone = getStoreTimeZone();
     const length = ANALYTICS_RANGES[range];
@@ -60,7 +65,7 @@ export const getAnalytics = async (range, now = new Date()) => {
         Order.aggregate([
             // Two days wider than needed, so no time zone is cut off; the exact
             // days are matched below.
-            { $match: { status: { $ne: "Cancelled" }, createdAt: { $gte: new Date(Date.parse(start) - 2 * DAY), $lte: now } } },
+            { $match: { ...IS_SALE, createdAt: { $gte: new Date(Date.parse(start) - 2 * DAY), $lte: now } } },
             { $set: { day: { $dateToString: { date: "$createdAt", format: "%Y-%m-%d", timezone: timeZone } } } },
             { $match: { day: { $gte: start } } },
             {

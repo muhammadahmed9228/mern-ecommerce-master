@@ -2,21 +2,8 @@ import { useEffect } from "react";
 import { useLocation, Link, Navigate } from "react-router-dom";
 import SEO from "../../../components/SEO";
 import { storeConfig } from "../../../config/storeConfig";
-import { trackPurchase } from "../../../utils/analytics";
+import { trackPurchaseOnce } from "../../../utils/purchaseTracking";
 import { formatPrice } from "../../../utils/formatPrice";
-
-const TRACKED_KEY = "trackedOrder";
-
-// Once per order, even if the page is reloaded
-const trackOnce = (purchase) => {
-  try {
-    if (sessionStorage.getItem(TRACKED_KEY) === purchase.orderId) return;
-    sessionStorage.setItem(TRACKED_KEY, purchase.orderId);
-  } catch {
-    // Storage is blocked: the order number still lets both services drop repeats
-  }
-  trackPurchase(purchase);
-};
 
 export default function OrderSuccessPage() {
   const location = useLocation();
@@ -24,7 +11,7 @@ export default function OrderSuccessPage() {
   const purchase = location.state?.purchase;
 
   useEffect(() => {
-    if (purchase) trackOnce(purchase);
+    if (purchase) trackPurchaseOnce(purchase);
   }, [purchase]);
 
   if (!orderNumber) {

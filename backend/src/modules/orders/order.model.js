@@ -1,7 +1,8 @@
 import mongoose, { Schema } from "mongoose";
 import { getMarket } from "../../config/store.config.js";
 
-export const PAYMENT_METHODS = ["COD", "BANK_TRANSFER"];
+export const PAYMENT_METHODS = ["COD", "BANK_TRANSFER", "ONLINE"];
+export const PAYMENT_STATUSES = ["unpaid", "pending", "paid", "failed", "refunded"];
 export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Shipped", "Out for Delivery", "Delivered", "Cancelled"];
 
 const orderItemSchema = new Schema({
@@ -80,6 +81,22 @@ const orderSchema = new Schema(
             discountAmount: { type: Number }
         },
         paymentMethod: { type: String, enum: PAYMENT_METHODS, default: "COD" },
+        // Only followed for online payments, and only changed by the payments
+        // module after asking the payment provider. COD and bank orders stay "unpaid".
+        paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: "unpaid" },
+        paymentProvider: { type: String, default: "" },
+        paymentReference: { type: String, default: "" },
+        paidAt: { type: Date, default: null },
+        paymentAlert: { type: String, default: "" }, // Something the store has to sort out, never shown to customers
+        // A shipment booked through a courier's API. The customer sees the
+        // courier and tracking number in `fulfillment`, which admins can edit.
+        courierName: { type: String, default: "" },
+        trackingNumber: { type: String, default: "" },
+        courierBookedAt: { type: Date, default: null },
+        courierProvider: { type: String, default: "" },
+        courierStatus: { type: String, default: "" }, // In the courier's own words
+        courierBookingStartedAt: { type: Date, default: null }, // Stops the same order from being booked twice
+        whatsappOptIn: { type: Boolean, default: false },
         fulfillment: {
             courier: { type: String, default: "" },
             trackingNumber: { type: String, default: "" },
@@ -117,6 +134,9 @@ orderSchema.index({ createdAt: -1 });
 orderSchema.index({ userRef: 1, createdAt: -1 }); // A customer's own orders
 orderSchema.index({ status: 1, createdAt: -1 }); // Admin list, dashboard and export
 orderSchema.index({ status: 1, "pricing.total": 1 }); // Dashboard revenue
+
+// Online orders waiting for payment, for the job that cancels old ones
+orderSchema.index({ createdAt: 1 }, { name: "awaiting_payment", partialFilterExpression: { paymentMethod: "ONLINE", status: "Pending" } });
 
 orderSchema.pre("save", function recordStatusChange() {
     if (this.isNew || this.isModified("status")) {

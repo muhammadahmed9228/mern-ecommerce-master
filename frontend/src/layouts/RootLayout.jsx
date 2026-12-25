@@ -27,6 +27,7 @@ export default function RootLayout() {
   const dispatch = useDispatch();
   const announcementsEnabled = useFeature("announcements");
   const bundlesEnabled = useFeature("bundleBuilder");
+  const journalEnabled = useFeature("blog");
   const categories = useCategories();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useSelector((state) => state.auth);
@@ -38,7 +39,8 @@ export default function RootLayout() {
 
   // Track the current URL route
   const location = useLocation();
-  const isHomePage = location.pathname === "/";
+  // These pages have sections that run to the edges of the screen
+  const isFullWidthPage = location.pathname === "/" || /^\/(collections|category)\//.test(location.pathname);
   const isCheckoutPage = location.pathname.includes("/checkout");
   const isAuthPage = ["/login", "/register", "/forgot-password"].includes(location.pathname) ||
     location.pathname.startsWith("/reset-password/");
@@ -102,29 +104,23 @@ export default function RootLayout() {
     <div className="flex min-h-screen min-w-0 flex-col overflow-x-hidden">
       <SEO />
       {!isCheckoutPage && announcementsEnabled && <AnnouncementBar />}
-      <header className={`${isCheckoutPage ? "hidden" : "hidden md:block"} sticky top-0 z-60 overflow-visible border-b border-brand-primary/30 bg-brand-background/95 backdrop-blur-md transition-transform duration-300 ${isHeaderVisible ? "translate-y-0" : "-translate-y-full"}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <header className={`${isCheckoutPage ? "hidden" : "hidden md:block"} site-header sticky top-0 z-60 border-b border-(--line) transition-transform duration-300 ${isHeaderVisible ? "translate-y-0" : "-translate-y-full"}`}>
+        <div className="page-width site-header__bar">
           <Link
             to="/"
-            className="flex items-center gap-3 text-xl font-bold uppercase tracking-wider"
+            className="site-logo"
           >
-            <img
-              src={logoImg}
-              alt={`${storeConfig.name} logo`}
-              className="h-12 w-auto object-contain"
-            />
-            <span className="text-lg font-semibold uppercase tracking-widest text-brand-dark selection:bg-brand-primary selection:text-white">
-              {storeConfig.name}
-            </span>
+            <img src={logoImg} alt={`${storeConfig.name} logo`} />
+            <span>{storeConfig.name}</span>
           </Link>
           {/* Storefront search is hidden on checkout and authentication pages. */}
           {!isCheckoutPage && !isAuthPage && (
-            <div className="hidden md:flex flex-1 justify-center px-8">
+            <div className="site-header__search">
               <SearchBar isAdmin={false} />
             </div>
           )}
 
-          {!isCheckoutPage && !isAuthPage && <nav className="flex items-center space-x-6 text-sm font-medium">
+          {!isCheckoutPage && !isAuthPage && <nav aria-label="Account and cart" className="site-header__actions">
             <CurrencySelector />
             <WishlistLink />
             <button
@@ -137,7 +133,7 @@ export default function RootLayout() {
                 <path strokeLinecap="round" d="M9 20h.01M17 20h.01" />
               </svg>
               {totalCartItems > 0 && (
-                <span className="absolute right-0 top-0 min-w-4 rounded-full bg-brand-primary px-1 text-center text-[10px] font-bold text-white">
+                <span className="count-badge">
                   {totalCartItems}
                 </span>
               )}
@@ -174,11 +170,11 @@ export default function RootLayout() {
 
       {!isCheckoutPage && !isAuthPage && (
         <header
-          className={`md:hidden sticky top-0 z-60 border-b border-brand-primary/30 bg-brand-background/95 backdrop-blur-md transition-transform duration-300 ${
+          className={`md:hidden site-header sticky top-0 z-60 border-b border-(--line) transition-transform duration-300 ${
             isHeaderVisible ? "translate-y-0" : "-translate-y-full"
           }`}
         >
-          <div className="relative flex h-16 items-center justify-between px-4">
+          <div className="mobile-bar relative flex h-16 items-center justify-between px-2">
             <div className="flex items-center gap-1">
             <button
               type="button"
@@ -186,11 +182,12 @@ export default function RootLayout() {
                 setIsMobileMenuOpen((open) => !open);
                 setIsMobileSearchOpen(false);
               }}
-              aria-label="Open menu"
-              className="flex h-10 w-10 items-center justify-center text-brand-dark"
+              aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={isMobileMenuOpen}
+              className="flex h-11 w-11 items-center justify-center text-brand-dark"
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6" aria-hidden="true">
-                <path strokeLinecap="round" d="M4 7h16M4 12h16M4 17h16" />
+                <path strokeLinecap="round" d={isMobileMenuOpen ? "M6 18 18 6M6 6l12 12" : "M4 7h16M4 12h16M4 17h16"} />
               </svg>
             </button>
             <WishlistLink />
@@ -231,7 +228,7 @@ export default function RootLayout() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 4h2l1.4 11.2a2 2 0 0 0 2 1.8h7.8a2 2 0 0 0 2-1.6L20.5 8H5.4" />
                   <path strokeLinecap="round" d="M9 20h.01M17 20h.01" />
                 </svg>
-                {totalCartItems > 0 && <span className="absolute right-0 top-0 min-w-4 rounded-full bg-brand-primary px-1 text-center text-[10px] font-bold text-white">{totalCartItems}</span>}
+                {totalCartItems > 0 && <span className="count-badge">{totalCartItems}</span>}
               </button>
 
               {isAuthenticated ? (
@@ -261,28 +258,28 @@ export default function RootLayout() {
           )}
 
           {isMobileMenuOpen && (
-            <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-brand-secondary bg-brand-background px-5 py-4 shadow-lg">
-              <nav className="space-y-1 text-sm font-medium">
-                <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wider text-neutral-400">Shop</p>
-                <Link to="/products" onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">All Products</Link>
-                <Link to="/products?sort=createdAt" onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">New Arrivals</Link>
-                <Link to="/products?sort=featured" onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">Featured</Link>
-                <Link to="/products?sort=bestselling" onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">Best Selling</Link>
-                {bundlesEnabled && <Link to="/bundles" onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">Bundles</Link>}
-                {categories.length > 0 && <p className="px-2 pb-1 pt-4 text-xs font-bold uppercase tracking-wider text-neutral-400">Categories</p>}
+            <div className="mobile-menu">
+              <nav aria-label="Menu">
+                <Link to="/products" onClick={() => setIsMobileMenuOpen(false)}>All Products</Link>
+                <Link to="/products?sort=createdAt" onClick={() => setIsMobileMenuOpen(false)}>New Arrivals</Link>
+                <Link to="/products?sort=featured" onClick={() => setIsMobileMenuOpen(false)}>Featured</Link>
+                <Link to="/products?sort=bestselling" onClick={() => setIsMobileMenuOpen(false)}>Best Selling</Link>
+                {bundlesEnabled && <Link to="/bundles" onClick={() => setIsMobileMenuOpen(false)}>Bundles</Link>}
+                {journalEnabled && <Link to="/journal" onClick={() => setIsMobileMenuOpen(false)}>Journal</Link>}
+                {categories.length > 0 && <p>Categories</p>}
                 {categories.map((category) => (
-                  <Link key={category._id} to={`/category/${category.slug}`} onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">
+                  <Link key={category._id} to={`/category/${category.slug}`} onClick={() => setIsMobileMenuOpen(false)}>
                     {category.name}
                   </Link>
                 ))}
-                <p className="px-2 pb-1 pt-4 text-xs font-bold uppercase tracking-wider text-neutral-400">Collections</p>
+                {mobileCollections.length > 0 && <p>Collections</p>}
                 {mobileCollections.map((collection) => (
-                  <Link key={collection._id} to={`/collections/${collection.slug}`} onClick={() => setIsMobileMenuOpen(false)} className="block border-b border-neutral-100 px-2 py-3">
+                  <Link key={collection._id} to={`/collections/${collection.slug}`} onClick={() => setIsMobileMenuOpen(false)}>
                     {collection.name}
                   </Link>
                 ))}
                 
-                <CurrencySelector showLabel className="justify-between px-2 pt-5" />
+                <CurrencySelector showLabel className="justify-between pt-6" />
                 {isAuthenticated && (
                   <div className="pt-4 pb-2">
                     <button 
@@ -290,7 +287,7 @@ export default function RootLayout() {
                         setIsMobileMenuOpen(false);
                         handleLogout();
                       }} 
-                      className="block w-full text-left font-bold text-red-500 border-b border-neutral-100 px-2 py-3 uppercase tracking-wider text-xs hover:bg-neutral-50"
+                      className="min-h-11 cursor-pointer text-left font-medium text-red-700"
                     >
                       Logout
                     </button>
@@ -303,19 +300,17 @@ export default function RootLayout() {
       )}
 
       {isAuthPage && (
-        <header className="md:hidden border-b border-neutral-200 bg-white">
-          <div className="flex h-16 items-center justify-center px-4">
-            <Link to="/" aria-label={`${storeConfig.name} home`} className="flex items-center gap-2">
-              <img src={logoImg} alt={`${storeConfig.name} logo`} className="h-11 w-auto object-contain" />
-              <span className="text-base font-semibold tracking-widest text-gray-900 uppercase">
-                {storeConfig.name}
-              </span>
+        <header className="site-header border-b border-(--line) md:hidden">
+          <div className="mobile-bar flex h-16 items-center justify-center px-4">
+            <Link to="/" aria-label={`${storeConfig.name} home`} className="site-logo">
+              <img src={logoImg} alt={`${storeConfig.name} logo`} />
+              <span>{storeConfig.name}</span>
             </Link>
           </div>
         </header>
       )}
 
-      <main className={`mx-auto w-full max-w-7xl flex-1 ${isHomePage ? "p-0 md:p-6" : "p-6"}`}>
+      <main className={`site-main ${isFullWidthPage ? "site-main--wide" : ""}`}>
         <Outlet />
       </main>
       {/* Footer */}

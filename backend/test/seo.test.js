@@ -13,6 +13,13 @@ test("the bundle page is in the sitemap only while it exists", () => {
     assert.doesNotMatch(buildSitemapXml(), /\/bundles/);
 });
 
+test("the journal is in the sitemap only with published articles", () => {
+    const sitemap = buildSitemapXml({ posts: [{ slug: "linen-care", updatedAt: "2026-11-17T00:00:00.000Z" }] });
+    assert.match(sitemap, /example\.com\/journal<\/loc>/);
+    assert.match(sitemap, /example\.com\/journal\/linen-care<\/loc>/);
+    assert.doesNotMatch(buildSitemapXml(), /journal/);
+});
+
 test("sitemap contains public static, collection, and product URLs", () => {
     const sitemap = buildSitemapXml({
         products: [{ _id: "product-1", updatedAt: "2026-11-18T00:00:00.000Z" }],

@@ -17,7 +17,7 @@ export default function WishlistLink() {
     >
       <HeartIcon className="h-6 w-6" />
       {count > 0 && (
-        <span className="absolute right-0 top-0 min-w-4 rounded-full bg-brand-primary px-1 text-center text-[10px] font-bold text-white">
+        <span className="count-badge">
           {count}
         </span>
       )}

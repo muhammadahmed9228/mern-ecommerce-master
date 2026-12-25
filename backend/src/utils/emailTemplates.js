@@ -6,6 +6,8 @@ export const escapeHtml = (value) => String(value ?? "")
   .replace(/>/g, "&gt;")
   .replace(/"/g, "&quot;");
 
+const PAYMENT_LABELS = { COD: "cash on delivery", BANK_TRANSFER: "bank transfer", ONLINE: "paid online" };
+
 export const getOrderConfirmationTemplate = (order, storeName) => `
   <div style="font-family: Arial, sans-serif; max-w-xl mx-auto; color: #333;">
     <h2 style="color: #111;">Order Confirmation</h2>
@@ -33,7 +35,7 @@ export const getOrderConfirmationTemplate = (order, storeName) => `
     <p><strong>Subtotal:</strong> ${formatMoney(order.pricing.subtotal)}</p>
     ${order.pricing.discount > 0 ? `<p><strong>Discount:</strong> ${formatMoney(-order.pricing.discount)}</p>` : ""}
     <p><strong>Shipping:</strong> ${formatMoney(order.pricing.shippingCost)}</p>
-    <p><strong>Total:</strong> ${formatMoney(order.pricing.total)} (${escapeHtml(order.paymentMethod)})</p>
+    <p><strong>Total:</strong> ${formatMoney(order.pricing.total)} (${escapeHtml(PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod)})</p>
     
     <p>We will notify you once your order has been shipped.</p>
   </div>

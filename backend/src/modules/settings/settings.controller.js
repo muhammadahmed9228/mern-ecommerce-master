@@ -6,6 +6,10 @@ import { FEATURES, getFeatureCatalog, isFeatureInPlan, isKnownFeature } from "..
 import { getDefaultCurrencyRates, getMarket } from "../../config/store.config.js";
 import { isObjectIdString, requireBoolean } from "../../utils/validate.js";
 import { Product } from "../products/product.model.js";
+import { isWhatsAppConfigured } from "../../services/whatsapp.service.js";
+import { isCourierConfigured } from "../couriers/services/courier.service.js";
+import { isOnlinePaymentAvailable } from "../payments/services/payment.service.js";
+import { getActiveProvider } from "../payments/providers/index.js";
 import { findGift, MAX_GIFTS_PER_ORDER } from "./freeGift.service.js";
 import { getStoreSettings, updateStoreSettings } from "./settings.service.js";
 
@@ -68,7 +72,23 @@ const getPublicGift = async (rule) => {
     return { minCartAmount: rule.minCartAmount, maxQuantityPerOrder: rule.maxQuantityPerOrder, product };
 };
 
-const toPublicSettings = async ({ freeGiftRule, ...settings }) => ({ ...settings, freeGift: await getPublicGift(freeGiftRule) });
+const toPublicSettings = async ({ freeGiftRule, ...settings }) => ({
+    ...settings,
+    freeGift: await getPublicGift(freeGiftRule),
+    onlinePaymentAvailable: await isOnlinePaymentAvailable() // The feature is on and the keys are set
+});
+
+// Add-ons that need keys on the server, and whether those are there
+const getSetupStates = () => ({
+    onlinePayments: Boolean(getActiveProvider(getMarket().currency)),
+    courierBooking: isCourierConfigured(),
+    whatsappNotifications: isWhatsAppConfigured()
+});
+
+const getAdminCatalog = () => {
+    const setup = getSetupStates();
+    return getFeatureCatalog().map((feature) => ({ ...feature, ...(setup[feature.name] === false && { needsSetup: true }) }));
+};
 
 const toAdminSettings = async (settings) => ({
     ...await toPublicSettings(settings),
@@ -87,7 +107,7 @@ export const getSettings = asyncHandler(async (req, res) => {
 export const getAdminSettings = asyncHandler(async (req, res) => {
     const settings = await getStoreSettings();
     return res.status(200).json(
-        new ApiResponse(200, { ...await toAdminSettings(settings), featureCatalog: getFeatureCatalog() }, "Store settings fetched successfully")
+        new ApiResponse(200, { ...await toAdminSettings(settings), featureCatalog: getAdminCatalog() }, "Store settings fetched successfully")
     );
 });
 

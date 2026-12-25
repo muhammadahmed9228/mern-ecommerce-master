@@ -14,6 +14,19 @@ export const getAdminCustomersApi = (params) => apiClient.get("/customers", { pa
 // Resolves to the CSV text
 export const exportOrdersApi = (params) => apiClient.get("/admin/orders/export", { params: { ...params, format: "csv" }, responseType: "text" });
 
+// Courier booking
+export const getOrderApi = (id) => apiClient.get(`/orders/${id}`);
+export const getCourierCitiesApi = () => apiClient.get("/admin/couriers/cities");
+export const bookCourierApi = (id, booking) => apiClient.post(`/admin/orders/${id}/book-courier`, booking);
+export const syncTrackingApi = (id) => apiClient.post(`/admin/orders/${id}/sync-tracking`);
+
+// Resolves to the PDF. Errors arrive as a file too, so their message is read from it.
+export const getAirwayBillApi = (id) =>
+  apiClient.get(`/admin/orders/${id}/airway-bill`, { responseType: "blob" }).catch(async (error) => {
+    const answer = await error.data?.text?.().then(JSON.parse).catch(() => null);
+    throw { ...error, message: answer?.message || error.message };
+  });
+
 // Admin Action APIs
 export const updateOrderStatusApi = (id, status) => apiClient.patch(`/orders/${id}/status`, { status });
 export const updateOrderFulfillmentApi = (id, fulfillment) => apiClient.patch(`/orders/${id}/fulfillment`, fulfillment);
@@ -61,6 +74,13 @@ export const deleteBundleApi = (id) => apiClient.delete(`/bundles/${id}`);
 export const getAdminReviewsApi = (params) => apiClient.get("/reviews", { params });
 export const updateReviewStatusApi = (id, status) => apiClient.patch(`/reviews/${id}`, { status });
 export const deleteReviewApi = (id) => apiClient.delete(`/reviews/${id}`);
+
+// Journal APIs
+export const getAdminPostsApi = (params) => apiClient.get("/admin/blog", { params });
+export const getAdminPostApi = (id) => apiClient.get(`/admin/blog/${id}`);
+export const createPostApi = (data) => apiClient.post("/admin/blog", data);
+export const updatePostApi = (id, data) => apiClient.patch(`/admin/blog/${id}`, data);
+export const deletePostApi = (id) => apiClient.delete(`/admin/blog/${id}`);
 
 // Lookbook APIs
 export const getAdminLookbooksApi = () => apiClient.get("/lookbooks/admin");

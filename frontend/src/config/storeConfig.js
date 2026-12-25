@@ -1,8 +1,9 @@
 // Storefront identity: edit this file, or set the matching VITE_* variable.
 // Also imported by vite.config.js and scripts/prerender.mjs, which run in Node,
 // so keep it free of browser APIs and asset imports. (The logo is src/assets/logo.png.)
-// Colors and fonts live in src/index.css.
+// Colors and fonts live in src/index.css, one block per design preset.
 import { createMarket } from "./market.js";
+import { pickThemePreset } from "./theme.js";
 
 const env = import.meta.env ?? globalThis.process?.env ?? {};
 const read = (value, fallback = "") => value?.trim() || fallback;
@@ -17,6 +18,10 @@ export const storeConfig = {
   description: `Discover ${name}'s collection of quality products, chosen for thoughtful detail and lasting style.`,
   about: `${name} was created with a simple belief: good products should be easy to find and a pleasure to own. We create and curate pieces that combine lasting quality with thoughtful detail.`,
   siteUrl: read(env.VITE_SITE_URL, "http://localhost:5173").replace(/\/+$/, ""),
+
+  // The storefront's design: "standard", "pro" or "enterprise". Left empty, it
+  // follows the backend's STORE_PLAN. VITE_STORE_THEME wins over the value here.
+  themePreset: pickThemePreset(env.VITE_STORE_THEME, ""),
 
   contact: {
     email: read(env.VITE_STORE_EMAIL, "support@example.com"),

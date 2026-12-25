@@ -3,7 +3,7 @@ import test from "node:test";
 import jwt from "jsonwebtoken";
 import { getCookieOptions, getTokenCookieOptions } from "../src/config/cookies.js";
 import { checkTransactionSupport } from "../src/config/db.js";
-import { checkConfig, getConfigProblems } from "../src/config/startupCheck.js";
+import { checkConfig, getAddOnWarnings, getConfigProblems } from "../src/config/startupCheck.js";
 import { createShutdown } from "../src/utils/shutdown.js";
 
 const VALID = {
@@ -94,4 +94,16 @@ test("a request that never ends can't block the shutdown", async (t) => {
     await new Promise((resolve) => {
         createShutdown({ server: { close: () => {} }, disconnect: () => {}, timeout: 10, forceExit: resolve })();
     });
+});
+
+test("half-finished add-ons are named, without stopping the server or showing a key", () => {
+    assert.deepEqual(getAddOnWarnings({}), []);
+    const warnings = getAddOnWarnings({ SAFEPAY_API_KEY: "sec_private", SAFEPAY_SECRET_KEY: "private", SAFEPAY_ENV: "production", POSTEX_API_TOKEN: "private" });
+    assert.deepEqual(warnings, [
+        "Online payments: stays off until SAFEPAY_WEBHOOK_SECRET is set", "PostEx booking: stays off until POSTEX_PICKUP_ADDRESS_CODE is set"
+    ]);
+    const keys = { NODE_ENV: "production", SAFEPAY_API_KEY: "a", SAFEPAY_SECRET_KEY: "b", SAFEPAY_WEBHOOK_SECRET: "c" };
+    assert.match(getAddOnWarnings(keys).join(), /SAFEPAY_ENV is sandbox/);
+    assert.match(getAddOnWarnings({ ...keys, SAFEPAY_ALLOW_SANDBOX: "true" }).join(), /Use it only for a test store/);
+    assert.deepEqual(getAddOnWarnings({ ...keys, SAFEPAY_ENV: "live" }), []);
 });

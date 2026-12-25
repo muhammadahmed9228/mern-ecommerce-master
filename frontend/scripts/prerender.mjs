@@ -11,13 +11,14 @@ const distDirectory = path.join(projectRoot, "dist");
 // this must happen before it is imported.
 Object.assign(process.env, loadEnv("production", projectRoot, ["VITE_", "PRERENDER_"]));
 const { storeConfig } = await import("../src/config/storeConfig.js");
-const { pageSeo, getProductSeo, getProductJsonLd, toJsonLdText, getCollectionSeo, getCategorySeo } = await import("../src/config/seo.js");
+const { resolveThemePreset } = await import("../src/config/theme.js");
+const { pageSeo, getProductSeo, getProductJsonLd, toJsonLdText, getCollectionSeo, getCategorySeo, getPostSeo, getPostJsonLd } = await import("../src/config/seo.js");
 
 const siteUrl = storeConfig.siteUrl;
 const apiBaseUrl = (process.env.PRERENDER_API_BASE_URL || process.env.VITE_API_BASE_URL || "http://localhost:4000/api/v1").replace(/\/$/, "");
-const template = await fs.readFile(path.join(distDirectory, "index.html"), "utf8");
+const builtTemplate = await fs.readFile(path.join(distDirectory, "index.html"), "utf8");
 // Vite hashes the logo's filename, so take its path from the built page.
-const defaultImage = template.match(/<link[^>]*rel="icon"[^>]*href="([^"]+)"/i)?.[1] || "/favicon.svg";
+const defaultImage = builtTemplate.match(/<link[^>]*rel="icon"[^>]*href="([^"]+)"/i)?.[1] || "/favicon.svg";
 
 if (/^[123]x0+/.test(storeConfig.turnstileSiteKey)) {
   console.warn("VITE_TURNSTILE_SITE_KEY is missing or a Cloudflare test key: replace it before going live, or login and checkout will fail.");
@@ -92,6 +93,14 @@ const fetchJson = async (url, attempt = 1) => {
   }
 };
 
+const settingsRequest = fetchJson(`${apiBaseUrl}/settings`).then((response) => response.data);
+settingsRequest.catch(() => {}); // Reported below, where the build needs it
+
+// Without a preset of its own the storefront follows the backend's STORE_PLAN.
+// Knowing it now means pages open in the right design instead of switching.
+const plan = storeConfig.themePreset ? null : await settingsRequest.then((settings) => settings.plan, () => null);
+const template = builtTemplate.replace(/data-theme="\w*"/, () => `data-theme="${resolveThemePreset(storeConfig.themePreset, plan)}"`);
+
 const fetchAll = async (apiBaseUrl, resource, collectionKey) => {
   const firstResponse = await fetchJson(`${apiBaseUrl}/${resource}?page=1&limit=100&fields=full`);
   const firstData = firstResponse.data || firstResponse;
@@ -118,8 +127,8 @@ const renderSnapshot = (template, seo, body = "") => {
   return withTitle.replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
 };
 
-const buildSitemapXml = ({ products = [], collections = [], categories = [], hasBundles = false } = {}) => {
-  const indexableStaticRoutes = [...staticRoutes, ...(hasBundles ? [bundlesRoute] : [])].filter((route) => !route.noindex);
+const buildSitemapXml = ({ products = [], collections = [], categories = [], posts = [], hasBundles = false } = {}) => {
+  const indexableStaticRoutes = [...staticRoutes, ...(hasBundles ? [bundlesRoute] : []), ...(posts.length ? [journalRoute] : [])].filter((route) => !route.noindex);
   const paths = [
     ...indexableStaticRoutes.map((route) => ({ path: route.route })),
     ...collections
@@ -138,6 +147,7 @@ const buildSitemapXml = ({ products = [], collections = [], categories = [], has
         path: `/products/${product._id}`,
         lastmod: product.updatedAt,
       })),
+    ...posts.map((post) => ({ path: `/journal/${encodeURIComponent(post.slug)}`, lastmod: post.updatedAt })),
   ];
 
   const entries = paths.map(({ path: routePath, lastmod }) => {
@@ -166,6 +176,7 @@ const writeSeoFiles = async (records = {}) => {
     "Disallow: /login",
     "Disallow: /register",
     "Disallow: /profile",
+    "Disallow: /payment",
     "Disallow: /api/",
     `Sitemap: ${siteUrl}/sitemap.xml`,
     "",
@@ -195,6 +206,7 @@ const staticRoutes = [
 
 // Only exists while the store has the feature on
 const bundlesRoute = { route: "/bundles", ...pageSeo.bundles };
+const journalRoute = { route: "/journal", ...pageSeo.journal };
 
 const writeStaticRoute = (route) => writeRouteSnapshot(template, route.route, { ...route, canonicalPath: route.route, siteUrl });
 
@@ -223,11 +235,26 @@ try {
     fetchAll(apiBaseUrl, "products", "products"),
     fetchAll(apiBaseUrl, "collections", "collections"),
     fetchJson(`${apiBaseUrl}/categories`).then((response) => response.data.categories),
-    fetchJson(`${apiBaseUrl}/settings`).then((response) => response.data),
+    settingsRequest,
   ]);
   checkCurrency(settings.currency);
   const hasBundles = settings.features?.bundleBuilder === true;
   if (hasBundles) await writeStaticRoute(bundlesRoute);
+
+  // The API only lists published articles, and the list leaves out their text
+  const posts = settings.features?.blog === true ? await fetchAll(apiBaseUrl, "blog", "posts") : [];
+  if (posts.length) await writeStaticRoute(journalRoute);
+  for (const { slug } of posts) {
+    const { data: post } = await fetchJson(`${apiBaseUrl}/blog/${encodeURIComponent(slug)}`);
+    await writeRouteSnapshot(template, `/journal/${slug}`, {
+      ...getPostSeo(post),
+      canonicalPath: `/journal/${slug}`,
+      image: post.coverImage?.url,
+      type: "article",
+      siteUrl,
+      jsonLd: getPostJsonLd(post),
+    }, `<main><article><h1>${escapeHtml(post.title)}</h1>${post.contentHtml}</article></main>`); // Cleaned by the API
+  }
 
   for (const product of products) {
     await writeRouteSnapshot(template, `/products/${product._id}`, {
@@ -258,9 +285,9 @@ try {
     }, `<main><h1>${escapeHtml(category.name)}</h1><p>${escapeHtml(category.description || `Shop ${category.name} at ${storeConfig.name}.`)}</p></main>`);
   }
 
-  await writeSeoFiles({ products, collections, categories, hasBundles });
+  await writeSeoFiles({ products, collections, categories, posts, hasBundles });
 
-  console.log(`SEO prerendered ${products.length} products, ${collections.length} collections and ${categories.length} categories.`);
+  console.log(`SEO prerendered ${products.length} products, ${collections.length} collections, ${categories.length} categories and ${posts.length} articles.`);
 } catch (error) {
   await writeSeoFiles();
   if (process.env.PRERENDER_ALLOW_OFFLINE !== "true") {

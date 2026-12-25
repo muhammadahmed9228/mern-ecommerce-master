@@ -5,19 +5,34 @@ import { getPublicHomeSectionsWithProductsApi } from "../features/admin/api/admi
 import { getPublicCollectionsApi } from "../features/products/api/productsApi";
 import HeroCarousel from "../features/homepage/components/HeroCarousel";
 import ProductCarousel from "../features/products/components/ProductCarousel";
+import ProductShowcase from "../features/products/components/ProductShowcase";
 import LookbookSection from "../features/lookbooks/components/LookbookSection";
 import RecentlyViewed from "../features/products/components/RecentlyViewed";
-import HomePageSkeleton from "../components/HomePageSkeleton";
+import ProductGridSkeleton from "../components/ProductGridSkeleton";
 import SEO from "../components/SEO";
+import ArrowButton from "../components/ArrowButton";
+import BrandStory from "../features/homepage/components/BrandStory";
+import StoreOffers from "../features/homepage/components/StoreOffers";
+import { useThemeLayout } from "../features/settings/hooks/useThemePreset";
+import { takeHeroSlidesRequest } from "../utils/heroPreload";
+import { getImageAttributes } from "../utils/image";
+import { revealOnScroll } from "../utils/reveal";
 import { storeConfig } from "../config/storeConfig";
 import { pageSeo } from "../config/seo";
 
+const loadHeroSlides = () => {
+  const request = () => getPublicHeroSlidesApi({ limit: 10 });
+  return takeHeroSlidesRequest()?.catch(request) ?? request();
+};
+
 export default function HomePage() {
-  const [slides, setSlides] = useState([]);
+  const [slides, setSlides] = useState(null); // Null until they arrive
   const [collections, setCollections] = useState([]);
   const [dynamicSections, setDynamicSections] = useState([]); // Array of { sectionData, products }
   const [collectionPosition, setCollectionPosition] = useState(0);
-  const [visibleCollectionCount, setVisibleCollectionCount] = useState(3);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  const { productsPerView, hasSecondImage, collectionsPerView, showsNextCollection, hasFeaturedOffers, hasBrandStory } = useThemeLayout();
+  const visibleCollectionCount = isMobile ? collectionsPerView.mobile : collectionsPerView.desktop;
   const [loading, setLoading] = useState(true);
   const collectionTouchStartX = useRef(null);
 
@@ -25,13 +40,11 @@ export default function HomePage() {
     const fetchHomeData = async () => {
       try {
         // 1. Fetch foundational data
-        const [slidesRes, collectionsRes, sectionsRes] = await Promise.all([
-          getPublicHeroSlidesApi({ limit: 10 }),
+        const [collectionsRes, sectionsRes] = await Promise.all([
           getPublicCollectionsApi({ limit: 10 }),
           getPublicHomeSectionsWithProductsApi(),
         ]);
 
-        setSlides(slidesRes.data.slides || slidesRes.data);
         setCollections(collectionsRes.data.collections || collectionsRes.data);
 
         // Products for dynamic sections are returned by the same backend
@@ -44,15 +57,21 @@ export default function HomePage() {
         setLoading(false);
       }
     };
+    // The hero is what people see first, so it doesn't wait for the rest
+    loadHeroSlides()
+      .then(({ data }) => setSlides(data.slides || data))
+      .catch(() => {
+        console.error("Failed to load the hero slides");
+        setSlides([]);
+      });
     fetchHomeData();
   }, []);
 
   useEffect(() => {
     const updateCollectionLayout = () => {
-      const nextVisibleCount = window.innerWidth < 768 ? 2 : 3;
-      setVisibleCollectionCount(nextVisibleCount);
+      setIsMobile(window.innerWidth < 768);
       setCollectionPosition((position) =>
-        Math.min(position, Math.max(0, collections.length - nextVisibleCount)),
+        Math.min(position, Math.max(0, collections.length - visibleCollectionCount)),
       );
     };
 
@@ -61,7 +80,7 @@ export default function HomePage() {
     return () => {
       window.removeEventListener("resize", updateCollectionLayout);
     };
-  }, [collections.length]);
+  }, [collections.length, visibleCollectionCount]);
 
   const handleCollectionTouchStart = (event) => {
     collectionTouchStartX.current = event.touches[0].clientX;
@@ -90,124 +109,79 @@ export default function HomePage() {
   );
   const visibleCollections = collections.slice(
     collectionPosition,
-    collectionPosition + visibleCollectionCount + 1,
+    collectionPosition + visibleCollectionCount + (showsNextCollection ? 1 : 0),
   );
+  const collectionImageSizes = `(min-width: 48rem) 50vw, ${collectionsPerView.mobile === 2 ? "50vw" : "82vw"}`;
 
   const collectionSection = collections.length > 0 && (
-    <section className="mx-auto max-w-7xl px-1 pt-1 md:px-4 md:pt-6">
-      <div className="mb-4 flex items-end justify-between gap-3 md:mb-6">
+    <section className="page-width collections" ref={revealOnScroll}>
+      <div className="section-head">
         <div>
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-primary">
-            Explore the edit
-          </p>
-          <h2 className="text-3xl font-medium text-brand-dark md:text-4xl">
-            Shop by Collection
-          </h2>
+          <p className="section-head__eyebrow">Explore the edit</p>
+          <h2 className="section-title">Shop by Collection</h2>
         </div>
+        {collectionMaxPosition > 0 && (
+          <div className="collections__arrows">
+            <ArrowButton
+              direction="previous"
+              label="Previous collection"
+              disabled={collectionPosition === 0}
+              onClick={() => setCollectionPosition((position) => Math.max(0, position - 1))}
+            />
+            <ArrowButton
+              direction="next"
+              label="Next collection"
+              disabled={collectionPosition >= collectionMaxPosition}
+              onClick={() => setCollectionPosition((position) => Math.min(collectionMaxPosition, position + 1))}
+            />
+          </div>
+        )}
       </div>
-      <div className="relative">
-        <div
-          className="flex gap-4 overflow-hidden touch-pan-y md:gap-6"
-          onTouchStart={handleCollectionTouchStart}
-          onTouchEnd={handleCollectionTouchEnd}
-        >
-          {visibleCollections.map((col) => (
-            <div
-              key={col._id}
-              className="group relative h-72 min-w-[calc(50%-0.5rem)] overflow-hidden bg-brand-dark md:h-[26rem] md:min-w-[calc(33.333%-1rem)] md:flex-1"
-            >
-              {col.image?.url && (
-                <img
-                  src={col.image.url}
-                  alt={col.name}
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover opacity-60 transition duration-700 group-hover:scale-105"
-                />
-              )}
-              <div className="absolute inset-0 bg-linear-to-t from-black/60 via-black/20 to-transparent" />
-              <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center z-10">
-                <h3 className="mb-4 text-3xl font-medium text-white md:text-4xl">
-                  {col.name}
-                </h3>
-                <Link
-                  to={`/collections/${col.slug}`}
-                  className="border border-white/70 px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-white transition hover:bg-white hover:text-brand-dark md:px-6"
-                >
-                  See More
-                </Link>
-              </div>
+      <div
+        className="collections__track"
+        onTouchStart={handleCollectionTouchStart}
+        onTouchEnd={handleCollectionTouchEnd}
+      >
+        {visibleCollections.map((col) => (
+          <article key={col._id} className="collection-tile">
+            <div className="collection-tile__media">
+              {col.image?.url && <img {...getImageAttributes(col.image.url, collectionImageSizes)} alt="" loading="lazy" />}
             </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            setCollectionPosition((position) => Math.max(0, position - 1))
-          }
-          disabled={collectionPosition === 0}
-          aria-label="Previous collection"
-          className="absolute left-0 top-1/2 z-10 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-brand-primary bg-brand-background text-brand-primary transition hover:bg-brand-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            className="h-5 w-5"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="m15 18-6-6 6-6"
-            />
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            setCollectionPosition((position) =>
-              Math.min(collectionMaxPosition, position + 1),
-            )
-          }
-          disabled={collectionPosition >= collectionMaxPosition}
-          aria-label="Next collection"
-          className="absolute right-0 top-1/2 z-10 flex h-10 w-10 translate-x-1/2 -translate-y-1/2 items-center justify-center border border-brand-primary bg-brand-background text-brand-primary transition hover:bg-brand-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            className="h-5 w-5"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="m9 18 6-6-6-6"
-            />
-          </svg>
-        </button>
+            <div className="collection-tile__body">
+              <h3 className="collection-tile__name">{col.name}</h3>
+              <Link to={`/collections/${col.slug}`} className="text-link">
+                <span>See More<span className="sr-only"> in {col.name}</span></span>
+              </Link>
+            </div>
+          </article>
+        ))}
       </div>
     </section>
   );
+  const storyImage = collections.findLast((collection) => collection.image?.url)?.image.url;
   const collectionInsertIndex = Math.ceil(dynamicSections.length / 2);
 
-  if (loading) return <HomePageSkeleton />;
+  // Shown together with the hero at the earliest, or its arrival would move them
+  const isReady = slides !== null && !loading;
+  const Products = productsPerView ? ProductCarousel : ProductShowcase;
 
   return (
-    <div className="space-y-6 pb-12 md:space-y-10 md:pb-16">
+    <div className="home">
       <SEO
         {...pageSeo.home}
         canonicalPath="/"
       />
-      <div>
-        <HeroCarousel slides={slides} />
-      </div>
+      {slides ? <HeroCarousel slides={slides} /> : <div className="skeleton h-[72vh]" />}
+
+      {!isReady && (
+        <div key={slides ? "loading-products" : "loading"} role="status" className="page-width">
+          <ProductGridSkeleton count={4} />
+          <span className="sr-only">Loading homepage content...</span>
+        </div>
+      )}
 
       {/* Render Dynamic Sections created by Admin */}
-      {dynamicSections.map((section, sectionIndex) => {
+      {isReady && dynamicSections.map((section, sectionIndex) => {
         const viewMorePath =
           section.criteria === "collection" && section.collectionRef
             ? `/collections/${section.collectionRef.slug}`
@@ -221,42 +195,38 @@ export default function HomePage() {
 
         return (
           <Fragment key={section._id}>
-            <section className="mx-auto max-w-7xl border-t border-brand-secondary/70 px-2 py-5 md:px-4 md:py-8">
-              <div className="mb-4 flex flex-col items-start gap-3 md:mb-6 md:flex-row md:items-end md:justify-between">
-                <div className="w-full text-left">
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-primary">
-                    The {storeConfig.name} edit
-                  </p>
-                  <h2 className="mb-1 text-3xl font-medium text-brand-dark md:text-4xl">
-                    {section.title}
-                  </h2>
-                  {section.subtitle && (
-                    <p className="max-w-xl text-sm leading-relaxed text-neutral-600 md:text-base">
-                      {section.subtitle}
-                    </p>
-                  )}
+            <section className="page-width product-section" ref={revealOnScroll}>
+              <div className="section-head">
+                <div>
+                  <p className="section-head__eyebrow">The {storeConfig.name} edit</p>
+                  <h2 className="section-title">{section.title}</h2>
+                  {section.subtitle && <p className="section-head__text">{section.subtitle}</p>}
                 </div>
-                <Link
-                  to={viewMorePath}
-                  className="inline-flex h-fit shrink-0 items-center justify-center self-end border border-brand-dark px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-dark transition duration-200 hover:bg-brand-dark hover:text-white md:self-auto md:px-7"
-                >
-                  View More
+                <Link to={viewMorePath} className="text-link">
+                  <span>View More<span className="sr-only"> of {section.title}</span></span>
                 </Link>
               </div>
 
-              <ProductCarousel products={section.products || []} />
+              <Products products={section.products || []} {...(productsPerView ? {} : { prefersLead: sectionIndex % 2 === 1 })} hasSecondImage={hasSecondImage} />
             </section>
             {sectionIndex + 1 === collectionInsertIndex && collectionSection}
+            {sectionIndex + 1 === (hasFeaturedOffers ? collectionInsertIndex : 1) && <StoreOffers />}
           </Fragment>
         );
       })}
 
-      {dynamicSections.length === 0 && collectionSection}
+      {isReady && (
+        <>
+          {dynamicSections.length === 0 && collectionSection}
+          {dynamicSections.length === 0 && <StoreOffers />}
 
-      <LookbookSection className="mx-auto max-w-7xl border-t border-brand-secondary/70 px-2 pt-8 md:px-4" />
+          {hasBrandStory && <BrandStory image={storyImage} />}
 
-      <RecentlyViewed className="mx-auto max-w-7xl border-t border-brand-secondary/70 px-2 pt-8 md:px-4" />
+          <LookbookSection className="page-width" />
 
+          <RecentlyViewed className="page-width" hasSecondImage={hasSecondImage} />
+        </>
+      )}
     </div>
   );
 }

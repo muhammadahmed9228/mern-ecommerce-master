@@ -1,14 +1,18 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import ArrowButton from "../../../components/ArrowButton";
+import { useThemeLayout } from "../../settings/hooks/useThemePreset";
+import { prefersReducedMotion } from "../../../utils/reveal";
 import ProductCard from "./ProductCard";
 
 export default function ProductCarousel({
   products = [],
   autoScrollInterval = 4000,
   transitionDuration = 600,
+  ...cardProps
 }) {
-  const [itemsPerView, setItemsPerView] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 768 ? 2 : 4,
-  );
+  const { productsPerView, productsAdvance } = useThemeLayout();
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  const itemsPerView = isMobile ? productsPerView.mobile : productsPerView.desktop;
   const [withTransition, setWithTransition] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isTouching, setIsTouching] = useState(false);
@@ -18,15 +22,11 @@ export default function ProductCarousel({
   const touchStartX = useRef(null);
   const trackRef = useRef(null);
 
-  // Responsive items-per-view tracking (2 on mobile <768px, 4 on desktop >=768px)
+  // How many fit depends on the screen and the design preset (config/theme.js)
   useEffect(() => {
-    const updateItemsPerView = () => {
-      setItemsPerView(window.innerWidth < 768 ? 2 : 4);
-    };
-
-    updateItemsPerView();
-    window.addEventListener("resize", updateItemsPerView);
-    return () => window.removeEventListener("resize", updateItemsPerView);
+    const updateIsMobile = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener("resize", updateIsMobile);
+    return () => window.removeEventListener("resize", updateIsMobile);
   }, []);
 
   // ONLY overflow if actual products length strictly exceeds items visible on screen
@@ -66,7 +66,7 @@ export default function ProductCarousel({
 
   // Auto-scroll every 4 seconds ONLY when overflowing (continuous right-to-left shift)
   useEffect(() => {
-    if (!isOverflowing || isHovered || isTouching) {
+    if (!productsAdvance || !isOverflowing || isHovered || isTouching || prefersReducedMotion()) {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -84,7 +84,7 @@ export default function ProductCarousel({
         timerRef.current = null;
       }
     };
-  }, [isOverflowing, isHovered, isTouching, currentIndex, autoScrollInterval, handleNext]);
+  }, [productsAdvance, isOverflowing, isHovered, isTouching, currentIndex, autoScrollInterval, handleNext]);
 
   // Handle seamless infinite loop wrap-around when reaching ends of buffer
   const handleTransitionEnd = (e) => {
@@ -149,15 +149,8 @@ export default function ProductCarousel({
   // 1. NON-OVERFLOWING: Do NOT duplicate items, loop, or auto-scroll if all products fit on screen (e.g. 1-3 items)
   if (!isOverflowing) {
     return (
-      <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-7">
-        {products.map((product) => (
-          <div
-            key={product._id}
-            className="transition-all duration-500 ease-out hover:-translate-y-1"
-          >
-            <ProductCard product={product} />
-          </div>
-        ))}
+      <div className="product-grid">
+        {products.map((product) => <ProductCard key={product._id} product={product} {...cardProps} />)}
       </div>
     );
   }
@@ -167,81 +160,34 @@ export default function ProductCarousel({
 
   return (
     <div
-      className="group relative overflow-hidden"
+      className="carousel"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setIsHovered(true)}
+      onBlur={() => setIsHovered(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Scrollable Track Wrapper with hidden native scrollbars */}
-      <div className="-mx-1.5 md:-mx-3.5 overflow-x-hidden no-scrollbar">
-        <div
-          ref={trackRef}
-          onTransitionEnd={handleTransitionEnd}
-          className="flex will-change-transform"
-          style={{
-            transform: `translate3d(-${offsetPercent}%, 0, 0)`,
-            transition: withTransition
-              ? `transform ${transitionDuration}ms cubic-bezier(0.25, 1, 0.5, 1)`
-              : "none",
-          }}
-        >
-          {displayItems.map((product, idx) => (
-            <div
-              key={`${product._id}-${idx}`}
-              className="w-1/2 shrink-0 px-1.5 md:w-1/4 md:px-3.5"
-            >
-              <div className="transition-all duration-500 ease-out hover:-translate-y-1">
-                <ProductCard product={product} />
-              </div>
-            </div>
-          ))}
-        </div>
+      <div
+        ref={trackRef}
+        onTransitionEnd={handleTransitionEnd}
+        className="carousel__track"
+        style={{
+          transform: `translate3d(-${offsetPercent}%, 0, 0)`,
+          transition: withTransition
+            ? `transform ${transitionDuration}ms cubic-bezier(0.25, 1, 0.5, 1)`
+            : "none",
+        }}
+      >
+        {displayItems.map((product, idx) => (
+          <div key={`${product._id}-${idx}`} className="carousel__item" style={{ width: `${100 / itemsPerView}%` }}>
+            <ProductCard product={product} {...cardProps} />
+          </div>
+        ))}
       </div>
 
-      {/* Left Chevron Overlay Arrow */}
-      <button
-        type="button"
-        onClick={handlePrev}
-        aria-label="Previous products"
-        className="absolute left-1 top-[40%] -translate-y-1/2 z-20 flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-brand-primary text-white shadow-lg transition-all duration-300 hover:bg-brand-dark hover:scale-110 active:scale-95 cursor-pointer md:left-2 focus:outline-none"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-5 w-5 md:h-6 md:w-6"
-          aria-hidden="true"
-        >
-          <polyline points="15 18 9 12 15 6" />
-        </svg>
-      </button>
-
-      {/* Right Chevron Overlay Arrow */}
-      <button
-        type="button"
-        onClick={handleNext}
-        aria-label="Next products"
-        className="absolute right-1 top-[40%] -translate-y-1/2 z-20 flex h-10 w-10 md:h-12 md:w-12 items-center justify-center rounded-full bg-brand-primary text-white shadow-lg transition-all duration-300 hover:bg-brand-dark hover:scale-110 active:scale-95 cursor-pointer md:right-2 focus:outline-none"
-      >
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="h-5 w-5 md:h-6 md:w-6"
-          aria-hidden="true"
-        >
-          <polyline points="9 18 15 12 9 6" />
-        </svg>
-      </button>
+      <ArrowButton direction="previous" label="Previous products" onClick={handlePrev} />
+      <ArrowButton direction="next" label="Next products" onClick={handleNext} />
     </div>
   );
 }

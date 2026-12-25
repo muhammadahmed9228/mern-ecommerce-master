@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
 import { useSelector, useDispatch } from "react-redux";
+import { Link, useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { updateProfileApi, changePasswordApi } from "../api/authApi";
 import { getMyOrdersApi } from "../../orders/api/ordersApi";
 import { logoutSuccess, setCredentials } from "../authSlice";
 import PasswordInput from "../../../components/PasswordInput";
 import Pagination from "../../admin/components/Pagination";
+import { getMethodLabel, getStatusLabel, isAwaitingPayment } from "../../payments/paymentStatus";
 import SEO from "../../../components/SEO";
 import { storeConfig } from "../../../config/storeConfig";
 import { formatPrice } from "../../../utils/formatPrice";
@@ -15,7 +17,7 @@ export default function ProfilePage() {
   const dispatch = useDispatch();
 
   // Tab State
-  const [activeTab, setActiveTab] = useState("profile");
+  const [activeTab, setActiveTab] = useState(useLocation().state?.tab === "orders" ? "orders" : "profile");
 
   // Profile States
   const [profileData, setProfileData] = useState({ name: user?.name || "", phone: user?.phone || "" });
@@ -222,7 +224,14 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="flex justify-between items-center mt-6 pt-4 border-t border-neutral-100">
-                  <p className="text-sm text-neutral-500 font-medium">{order.paymentMethod}</p>
+                  <div className="text-sm">
+                    <p className="font-medium text-neutral-600">
+                      {getMethodLabel(order)}{getStatusLabel(order) && `: ${getStatusLabel(order).toLowerCase()}`}
+                    </p>
+                    {isAwaitingPayment(order) && (
+                      <Link to={`/payment/return/${order.orderNumber}`} className="font-semibold text-brand-dark underline underline-offset-4 hover:text-brand-primary">Complete payment</Link>
+                    )}
+                  </div>
                   <p className="font-bold text-lg text-neutral-900">
                     Total: {formatPrice(order.pricing.total)}
                   </p>

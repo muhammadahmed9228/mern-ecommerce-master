@@ -4,7 +4,7 @@ A MERN store template: Express 5 and MongoDB in `backend/`, React 19, Vite and T
 
 ## Setup
 
-You need Node 22+, a MongoDB replica set (see [MongoDB](#mongodb)), and accounts for ImageKit, Resend, Google OAuth and Cloudflare Turnstile.
+You need Node 22.12 or later, a MongoDB replica set (see [MongoDB](#mongodb)), and accounts for ImageKit, Resend, Google OAuth and Cloudflare Turnstile.
 
 ```sh
 cd backend
@@ -80,6 +80,7 @@ With `NODE_ENV=production`, the server lists every missing, placeholder or inval
 - `TRUST_PROXY_HOPS` matches your host, or rate limits treat all visitors as one.
 - `VITE_TURNSTILE_SITE_KEY` is the real key. The build prints a warning if it isn't.
 - The policy texts in `frontend/src/config/policies.js` have been reviewed.
+- If you take online payments: `SAFEPAY_ENV` is `production`, all three keys are the live ones, and the webhook is registered for the live API address (see [Online payments](#online-payments)).
 - The host serves `fallback.html` for addresses without a file (see [Addresses without a file](#addresses-without-a-file)).
 
 ## `npm run seed`
@@ -96,7 +97,7 @@ After seeding, the store name in emails comes from `StoreSettings`, not `STORE_N
 |---|---|
 | `standard` | `coupons`, `announcements`, `wishlist`, `recentlyViewed` |
 | `pro` | `shoppableLookbook`, `photoReviews`, `stockAlerts`, `abandonedCart` |
-| `enterprise` | `bundleBuilder`, `multiCurrency`, `courierExport`, `advancedAnalytics` |
+| `enterprise` | `bundleBuilder`, `multiCurrency`, `courierExport`, `advancedAnalytics`, `onlinePayments`, `courierBooking`, `whatsappNotifications`, `blog` |
 
 Admins turn features on and off, and set the free delivery threshold, at `/admin/settings`. Features above the store's plan are locked there. A store seeded before a feature was built has it stored as off, so turn it on there after upgrading. With several server instances, a change can take up to 30 seconds to reach all of them. Delivery is free once the cart subtotal reaches `freeShippingThreshold`; set it to `0` to always charge for delivery.
 
@@ -116,6 +117,52 @@ Coupons, free delivery and the free gift are all worked out from the cart total 
 - The bank transfer discount is set at `/admin/settings`, Rs. 100 by default (0 in other currencies). Each order keeps the discount it was placed with.
 - Cancelling an order returns its stock. Only cancelled orders can be deleted.
 - Saving a product keeps its stock as it is unless the admin typed a new number. If units were sold while the form was open, the new number is refused and the form shows the current stock.
+
+## Online payments
+
+`onlinePayments` adds "Online Payment (Card / Wallet)" to the checkout, using [Safepay](https://getsafepay.com)'s hosted payment page. The option only shows while the feature is on, the three Safepay keys are set and the store charges in PKR or USD. Customers have to be signed in.
+
+1. In the Safepay dashboard (use the sandbox one first), copy the API key and secret key into `SAFEPAY_API_KEY` and `SAFEPAY_SECRET_KEY`.
+2. Under Developers > Endpoints, add `https://<your API>/api/v1/payments/webhook/safepay` and put its shared secret in `SAFEPAY_WEBHOOK_SECRET`. It must be a public HTTPS address; locally, use a tunnel.
+3. Restart the backend, switch the feature on in Admin > Settings and place a test order.
+4. To go live, replace all three keys with the live ones and set `SAFEPAY_ENV=production`. With `NODE_ENV=production` and sandbox keys, online payments stay off, because test cards would be free orders. For a test store, `SAFEPAY_ALLOW_SANDBOX=true` allows it.
+
+Before going live, check these in the sandbox, as they can't be tested without an account: a paid order becomes `Confirmed`, a declined card can be tried again, the webhook is answered with 200, and a refund shows on the order.
+
+How it works:
+
+- An online order takes its stock and waits as `Pending`. It can't be prepared, booked or shipped before it is paid. COD and bank transfer orders are not affected.
+- Neither the return page nor a webhook marks an order as paid. Both make the server ask Safepay, and the payment id, order number, amount, currency and state all have to match. Only then does the order become `Confirmed` and the confirmation go out, once.
+- Open payments are checked again every 10 to 15 minutes, so a lost webhook only means a delay. For orders that were cancelled this goes on every six hours for a week, in case money still arrives.
+- A payment can be started for an hour after ordering. Every five minutes a job looks for unpaid orders older than that whose payment link has expired, asks Safepay one last time, cancels them and returns the stock. If Safepay can't be reached, or the money is on hold at the customer's bank, the order is left alone. The job runs inside the backend, so use a host that doesn't put it to sleep.
+- Anything that doesn't add up, such as a wrong amount, a dispute or a payment for a cancelled order, is never applied. It is shown on the order in the admin panel and emailed to `ADMIN_EMAIL`.
+- Refunds are made in the Safepay dashboard. A full refund then shows on the order; a partial one is only flagged. Cancelling a paid order flags it as due for a refund. "Check payment" on an order asks Safepay again, in case a webhook was lost.
+
+PayFast is not connected: `payfast.provider.js` holds the interface and lists what is needed from PayFast to finish it.
+
+## Courier booking
+
+`courierBooking` adds booking, labels and tracking to each order in Admin > Orders, using PostEx. Set `POSTEX_API_TOKEN` and `POSTEX_PICKUP_ADDRESS_CODE` (both from the PostEx merchant portal). `COURIER_PROVIDER=mock` tries the whole flow without PostEx; it is refused in production.
+
+Booking marks the order as `Shipped`. The rider collects the total for COD orders and nothing for the others. "Sync tracking" can only move an order forward; returned parcels are shown but left for you to decide. If PostEx doesn't answer a booking, the server looks for the order number among PostEx's unbooked orders and uses the shipment it finds. If there is none, look in the portal before booking again, as it may still exist. Cancelling an order here doesn't cancel its shipment.
+
+## WhatsApp order updates
+
+`whatsappNotifications` adds an unticked "Receive order updates on WhatsApp." box to the checkout, and messages only the customers who tick it. Set `WHATSAPP_TOKEN` (a permanent system user token) and `WHATSAPP_PHONE_NUMBER_ID` from your Meta app, then create these templates in WhatsApp Manager and have them approved:
+
+| Template | Sent when | Variables in the body, in order |
+| --- | --- | --- |
+| `order_placed` | the order is placed, or paid if it's an online order | name, order number, total |
+| `order_dispatched` | it is shipped and has a courier and tracking number | name, order number, courier, tracking number |
+| `order_delivered` | it is delivered | name, order number |
+
+Names and language can be changed in `backend/.env`. Only Pakistani mobile numbers are messaged. Each message is sent once and never tried again; the result is in the `whatsappmessages` collection. Meta retires API versions after about two years, so raise `WHATSAPP_API_VERSION` in time.
+
+"Accepted" only means that WhatsApp took the message. To also see whether it was delivered, set `WHATSAPP_APP_SECRET` (from the Meta app's basic settings) and `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (any word you choose), restart the backend, enter `https://<your API>/api/v1/whatsapp/webhook` and the same word in the Meta app under WhatsApp > Configuration, and subscribe to `messages`.
+
+## Journal
+
+`blog` adds articles at `/journal`, written in Admin > Journal. HTML is cleaned on the server when an article is saved. Rebuild the storefront after publishing, so that search engines get the new article's own page and it joins the built sitemap. Rebuild it after withdrawing, deleting or renaming an article too: until then, the old page and its text stay public.
 
 ## Cart reminders
 
@@ -147,6 +194,21 @@ The privacy policy adapts to the tracking and reminders you turn on. It is defau
 
 Each device has its own session, up to 10 per account, so signing in on a phone doesn't sign out a laptop. Changing or resetting the password signs out every device.
 
+## Changing the admin password
+
+Run this in `backend`, against the database set in `MONGODB_URI`:
+
+```sh
+npm run admin:password                          # the admin in ADMIN_EMAIL
+npm run admin:password -- someone@example.com   # another admin
+```
+
+It asks for the new password twice without showing it, signs that admin out on every device and cancels reset links that were sent before. The store can stay online. Do this whenever a password may have been seen by someone else, and when a person with access leaves.
+
+Then remove `ADMIN_PASSWORD` from `backend/.env` and from your host's settings. Only the first `npm run seed` uses it, and changing it there does not change the password of an existing admin.
+
+An admin who knows the current password can also change it at `/profile`.
+
 ## Order tracking
 
 Customers check an order at `/track-order` with its number and the email or phone they used. The five steps they see come from the status set in `/admin/orders`: `Processing` shows as Confirmed, and `Shipped` as Dispatched.
@@ -157,9 +219,46 @@ Customers check an order at `/track-order` with its number and the email or phon
 |---|---|
 | Name, contact, social links, bank details | `VITE_*` variables, or `frontend/src/config/storeConfig.js` |
 | Country, currency, cities and couriers | `STORE_*` and `VITE_STORE_*` variables, see [Country and currency](#country-and-currency) |
-| Colors and fonts | Top of `frontend/src/index.css` |
+| Design preset | `VITE_STORE_THEME`, see [Design presets](#design-presets) |
+| Colors and fonts | The preset's block in `frontend/src/index.css` (fonts also in `frontend/index.html`) |
 | Logo | `frontend/src/assets/logo.png` |
 | Policy text | `frontend/src/config/policies.js` (have it reviewed for each client) |
+
+## Design presets
+
+The storefront has three designs. They share every component, page, route and API call; only the look and the homepage's layout differ.
+
+| Preset | Character |
+| --- | --- |
+| `standard` | Clean and minimal: Instrument Sans, neutral grays, bordered cards, split hero, no scroll animation |
+| `pro` | Premium editorial: Cormorant Garamond with DM Sans, warm paper, a centered masthead, a tall picture facing a paper panel, three large collection pictures, a brand story card, a dark lookbook |
+| `enterprise` | High-end flagship: Mona Sans, deep green bands, a full-screen hero with chapters, headings as the first tile of a ruled product grid, a collection mosaic, a footer wordmark |
+
+The first valid choice wins, and a mistyped name is skipped:
+
+1. `VITE_STORE_THEME` in `frontend/.env` (or the host's build settings)
+2. `themePreset` in `frontend/src/config/storeConfig.js`
+3. The backend's `STORE_PLAN`, whose names match the presets
+4. `standard`
+
+A preset is only a look. It never changes `STORE_PLAN`, feature flags or permissions, so a `standard` store can use the `enterprise` design and the other way round. The admin looks the same with every preset.
+
+The preset is written into the HTML when the site is built, so rebuild after changing it. If you rely on `STORE_PLAN`, the build asks the API for it. When the API can't be reached during the build, pages open in `standard` and switch once the settings arrive; setting `VITE_STORE_THEME` avoids that.
+
+- **Colors, type, spacing, corners and card shapes** are CSS variables in `frontend/src/index.css`, one block per preset. Keep text at a contrast of 4.5:1 or more.
+- **Layouts** that differ per preset are in `frontend/src/storefront.css`, selected by `data-theme` on `<html>`.
+- **Settings CSS can't express**, such as products per slide, whether homepage cards show a second picture on hover, and where the offers appear, are in `frontend/src/config/theme.js`. Components read them with `useThemeLayout()`; they never check the preset's name.
+- **Entrances on scroll** come from `revealOnScroll` in `frontend/src/utils/reveal.js`. It never hides content first, and visitors who prefer reduced motion get none.
+
+To add a preset, add its name and layout to `theme.js`, a variables block to `index.css` and any layout rules to `storefront.css`.
+
+### Pictures
+
+Uploads are served by ImageKit at the size the screen needs, as AVIF or WebP where the browser supports it (`frontend/src/utils/image.js`). For sharp results, upload hero pictures at least 1600 px wide. A small script in `index.html` asks for the hero slides and preloads the first picture while the app is still loading, so it always follows what the admin has set. If you change how wide a preset's hero is, update its `heroImageSizes` in `theme.js`.
+
+The second picture on a product card comes from the product's variant images.
+
+The homepage also shows the offers set in the admin's settings (free delivery, free gift, bank transfer discount), and in `pro` and `enterprise` a brand story made from the store's tagline and `about` text in `storeConfig.js`.
 
 ## Addresses without a file
 

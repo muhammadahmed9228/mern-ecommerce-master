@@ -41,7 +41,7 @@ export default function AnnouncementBar() {
 
   return (
     <div
-      className="relative z-[61] flex min-h-9 items-center justify-center px-8 py-2 text-center text-[10px] font-semibold uppercase tracking-[0.16em] sm:px-12 sm:text-[11px]"
+      className="relative z-[61] flex min-h-9 items-center justify-center px-8 py-2 text-center text-[0.8125rem] font-medium sm:px-12"
       style={{ backgroundColor: announcement.backgroundColor || "var(--color-brand-dark)", color: announcement.textColor || "var(--color-brand-secondary)" }}
     >
       <div className="mx-auto flex max-w-4xl items-center justify-center">

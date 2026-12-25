@@ -2,9 +2,10 @@ import { useState, useEffect, useReducer } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { formatPrice } from "../../../utils/formatPrice";
-import { getBankDiscount, getStockWarning } from "../orderDetails";
+import { getStockWarning } from "../orderDetails";
 import { getDashboardStatsApi, getAdminOrdersApi, updateOrderStatusApi, deleteOrderApi } from "../api/adminApi";
 import Pagination from "../components/Pagination";
+import PaymentBadge from "../components/PaymentBadge";
 import ActionIcon from "../components/ActionIcon";
 
 const StatCard = ({ title, value, subtitle }) => (
@@ -223,16 +224,8 @@ export default function DashboardPage() {
                             {formatPrice(order.pricing?.total)}
                           </div>
                           <div className="flex flex-wrap gap-1 mt-1 text-[11px]">
-                            {order.paymentMethod === "BANK_TRANSFER" ? (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium border border-blue-200">
-                                Bank{getBankDiscount(order) > 0 && ` (-${formatPrice(getBankDiscount(order))})`}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600 font-medium">
-                                COD
-                              </span>
-                            )}
-                            {order.coupon?.code && (
+                            <PaymentBadge order={order} />
+                        {order.coupon?.code && (
                               <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium border border-emerald-200">
                                 Coupon: {order.coupon.code}
                               </span>
